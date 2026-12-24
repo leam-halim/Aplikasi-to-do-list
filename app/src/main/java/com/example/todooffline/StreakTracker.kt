@@ -1,6 +1,7 @@
 package com.example.todooffline
 
 import android.content.SharedPreferences
+import com.example.todooffline.core.TaskLogic
 import com.example.todooffline.data.TaskDao
 import com.example.todooffline.ui.localDayStart
 
@@ -18,28 +19,24 @@ object StreakTracker {
         val todayStart = localDayStart()
         val all = dao.getAllOnce()
         val dueToday = all.filter { it.dueDate != null && it.dueDate!! == todayStart }
-        if (dueToday.isEmpty()) return prefs.getInt("currentStreak", 0)
-        if (dueToday.any { !it.isDone }) return prefs.getInt("currentStreak", 0)
+        val next = TaskLogic.nextStreak(
+            hasDueToday = dueToday.isNotEmpty(),
+            allDueTodayDone = dueToday.isNotEmpty() && dueToday.all { it.isDone },
+            lastCompletedDay = prefs.getLong("lastCompletedDay", 0L),
+            todayStart = todayStart,
+            currentStreak = prefs.getInt("currentStreak", 0)
+        ) ?: return prefs.getInt("currentStreak", 0)
 
-        val lastCompleted = prefs.getLong("lastCompletedDay", 0L)
-        if (lastCompleted == todayStart) return prefs.getInt("currentStreak", 0)
-
-        val yesterday = localDayStart(todayStart - 1)
-        val current = prefs.getInt("currentStreak", 0)
-        val newStreak = if (lastCompleted == yesterday) current + 1 else 1
         prefs.edit()
-            .putInt("currentStreak", newStreak)
+            .putInt("currentStreak", next)
             .putLong("lastCompletedDay", todayStart)
             .apply()
-        return newStreak
+        return next
     }
 
     /** Reset streak jika hari kemarin terlewat. Dipanggil saat app dibuka. */
     fun refresh(prefs: SharedPreferences, todayStart: Long): Int {
-        val lastCompleted = prefs.getLong("lastCompletedDay", 0L)
-        if (lastCompleted == 0L) return prefs.getInt("currentStreak", 0)
-        val yesterday = localDayStart(todayStart - 1)
-        if (lastCompleted < yesterday) {
+        if (TaskLogic.shouldResetStreak(prefs.getLong("lastCompletedDay", 0L), todayStart)) {
             prefs.edit().putInt("currentStreak", 0).apply()
             return 0
         }

@@ -257,17 +257,8 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun advanceDueDate(current: Long, recurrence: Recurrence, todayStart: Long): Long {
-        val step =
-            if (recurrence == Recurrence.WEEKLY) Calendar.WEEK_OF_YEAR else Calendar.DAY_OF_MONTH
-        val cal = Calendar.getInstance().apply { timeInMillis = current }
-        var next = current
-        while (next < todayStart) {
-            cal.add(step, 1)
-            next = cal.timeInMillis
-        }
-        return localDayStart(next)
-    }
+    private fun advanceDueDate(current: Long, recurrence: Recurrence, todayStart: Long): Long =
+        com.example.todooffline.core.TaskLogic.advanceDueDate(current, recurrence, todayStart)
 
     private suspend fun isAllDueTodayDone(): Boolean {
         val todayStart = localDayStart()
@@ -312,53 +303,16 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val tasks = dao.getAllOnce()
                 val allSubtasks = subtaskDao.getAllOnce().groupBy { it.taskId }
-                val root = JSONObject()
-                root.put("app", "TodoOffline")
-                root.put("version", 2)
-                root.put("exportedAt", System.currentTimeMillis())
-                val arr = JSONArray()
-                tasks.forEach { t ->
-                    arr.put(
-                        JSONObject().apply {
-                            put("id", t.id)
-                            put("title", t.title)
-                            put("difficulty", t.difficulty.name)
-                            put("dueDate", t.dueDate ?: JSONObject.NULL)
-                            put("reminderTime", t.reminderTime ?: JSONObject.NULL)
-                            put("isDone", t.isDone)
-                            put("recurrence", t.recurrence.name)
-                            put("notes", t.notes)
-                            put("completedAt", t.completedAt ?: JSONObject.NULL)
-                            put("tags", t.tags)
-                            put(
-                                "subtasks",
-                                JSONArray().apply {
-                                    (allSubtasks[t.id] ?: emptyList())
-                                        .sortedBy { it.position }
-                                        .forEach { s ->
-                                            put(
-                                                JSONObject().apply {
-                                                    put("title", s.title)
-                                                    put("isDone", s.isDone)
-                                                    put("position", s.position)
-                                                }
-                                            )
-                                        }
-                                }
-                            )
-                        }
+                val json = com.example.todooffline.core.BackupLogic.toJson(
+                    com.example.todooffline.core.BackupLogic.Snapshot(
+                        tasks = tasks,
+                        subtasksByTask = allSubtasks,
+                        streakCurrent = prefs.getInt("currentStreak", 0),
+                        streakLastCompletedDay = prefs.getLong("lastCompletedDay", 0L)
                     )
-                }
-                root.put("tasks", arr)
-                root.put(
-                    "streak",
-                    JSONObject().apply {
-                        put("current", prefs.getInt("currentStreak", 0))
-                        put("lastCompletedDay", prefs.getLong("lastCompletedDay", 0L))
-                    }
                 )
                 getApplication<Application>().contentResolver.openOutputStream(uri)?.use { out ->
-                    out.write(root.toString().toByteArray(Charsets.UTF_8))
+                    out.write(json.toByteArray(Charsets.UTF_8))
                 } ?: throw IllegalStateException("Tidak bisa menulis file")
                 _events.emit(AppEvent("Data berhasil diekspor (${tasks.size} tugas)"))
             } catch (e: Exception) {
@@ -374,13 +328,6 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
                     .openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
                     ?: throw IllegalStateException("Tidak bisa membaca file")
                 val count = applyImportJson(json)
-                rootStreak(json)?.let { streakObj ->
-                    prefs.edit()
-                        .putInt("currentStreak", streakObj.first)
-                        .putLong("lastCompletedDay", streakObj.second)
-                        .apply()
-                    _streak.value = streakObj.first
-                }
                 onAppOpen()
                 _events.emit(AppEvent("Berhasil impor $count tugas"))
                 refreshWidgets()
@@ -391,45 +338,32 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private suspend fun applyImportJson(json: String): Int {
-        val root = JSONObject(json)
-        val arr = root.getJSONArray("tasks")
+        val parsed = com.example.todooffline.core.BackupLogic.fromJson(json)
         dao.getAllOnce().forEach { scheduler.cancel(it.id) }
         subtaskDao.deleteAll()
         dao.deleteAll()
+        parsed.streak?.let { (current, lastDay) ->
+            prefs.edit()
+                .putInt("currentStreak", current)
+                .putLong("lastCompletedDay", lastDay)
+                .apply()
+            _streak.value = current
+        }
         var count = 0
-        for (i in 0 until arr.length()) {
-            val o = arr.getJSONObject(i)
-            val task = Task(
-                id = o.getInt("id"),
-                title = o.getString("title"),
-                difficulty = runCatching {
-                    Difficulty.valueOf(o.getString("difficulty"))
-                }.getOrDefault(Difficulty.MEDIUM),
-                dueDate = if (o.isNull("dueDate")) null else o.getLong("dueDate"),
-                reminderTime = if (o.isNull("reminderTime")) null else o.getLong("reminderTime"),
-                isDone = o.optBoolean("isDone", false),
-                recurrence = runCatching {
-                    Recurrence.valueOf(o.getString("recurrence"))
-                }.getOrDefault(Recurrence.NONE),
-                notes = o.optString("notes", ""),
-                completedAt = if (o.isNull("completedAt")) null else o.getLong("completedAt"),
-                tags = o.optString("tags", "")
-            )
-            val newId = dao.insert(task).toInt()
-            if (o.has("subtasks")) {
-                val subArr = o.getJSONArray("subtasks")
-                val drafts = mutableListOf<SubtaskDraft>()
-                for (j in 0 until subArr.length()) {
-                    val s = subArr.getJSONObject(j)
-                    drafts.add(
-                        SubtaskDraft(
-                            title = s.getString("title"),
-                            isDone = s.optBoolean("isDone", false),
-                            position = s.optInt("position", j)
+        parsed.tasks.forEach { task ->
+            val newId = dao.insert(task.copy(id = 0)).toInt()
+            parsed.subtasksByTask[task.id]?.let { subs ->
+                replaceSubtasks(
+                    newId,
+                    subs.map {
+                        com.example.todooffline.ui.SubtaskDraft(
+                            title = it.title,
+                            isDone = it.isDone,
+                            position = it.position
                         )
-                    )
-                }
-                replaceSubtasks(newId, drafts, existing = emptyList())
+                    },
+                    existing = emptyList()
+                )
             }
             val time = task.reminderTime
             if (!task.isDone && time != null && time > System.currentTimeMillis()) {
@@ -438,15 +372,6 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
             count++
         }
         return count
-    }
-
-    private fun rootStreak(json: String): Pair<Int, Long>? {
-        return try {
-            val obj = JSONObject(json).getJSONObject("streak")
-            obj.getInt("current") to obj.getLong("lastCompletedDay")
-        } catch (e: Exception) {
-            null
-        }
     }
 
     private fun formatTime(millis: Long): String {
