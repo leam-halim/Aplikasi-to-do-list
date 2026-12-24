@@ -40,12 +40,27 @@ object NotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val completeIntent = PendingIntent.getBroadcast(
+            context,
+            id,
+            Intent(context, ReminderReceiver::class.java).apply {
+                action = ReminderReceiver.ACTION_COMPLETE
+                putExtra("TASK_ID", id)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(com.example.todooffline.R.drawable.ic_notification)
             .setContentTitle("Pengingat Tugas")
             .setContentText(title)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(pendingIntent)
+            .addAction(
+                com.example.todooffline.R.drawable.ic_notification,
+                "Tandai selesai",
+                completeIntent
+            )
             .setAutoCancel(true)
             .build()
 

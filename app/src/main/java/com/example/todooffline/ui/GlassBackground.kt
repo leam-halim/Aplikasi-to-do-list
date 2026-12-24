@@ -78,67 +78,46 @@ private fun BoxScope.Blobs(isDark: Boolean) {
     if (isDark) {
         Blob(
             size = 320.dp,
-            colors = listOf(GreenAccent.copy(alpha = 0.12f), DarkSurfaceHigh.copy(alpha = 0.4f)),
+            colors = listOf(GreenAccent.copy(alpha = 0.07f), DarkSurfaceHigh.copy(alpha = 0.25f)),
             alignment = Alignment.TopStart,
             offsetX = (-90).dp,
             offsetY = 60.dp
         )
         Blob(
             size = 260.dp,
-            colors = listOf(Color(0x338EB69B), Color(0x440B2B26)),
+            colors = listOf(Color(0x1A8EB69B), Color(0x220B2B26)),
             alignment = Alignment.TopEnd,
             offsetX = 70.dp,
             offsetY = (-40).dp
         )
         Blob(
             size = 380.dp,
-            colors = listOf(Color(0x29051F20), GreenAccent.copy(alpha = 0.1f)),
+            colors = listOf(Color(0x14051F20), GreenAccent.copy(alpha = 0.06f)),
             alignment = Alignment.BottomEnd,
             offsetX = 100.dp,
             offsetY = 140.dp
-        )
-        Blob(
-            size = 220.dp,
-            colors = listOf(Color(0x338EB69B), Color(0x44163832)),
-            alignment = Alignment.BottomStart,
-            offsetX = (-50).dp,
-            offsetY = 240.dp
         )
     } else {
         Blob(
             size = 320.dp,
-            colors = listOf(GreenAccent.copy(alpha = 0.35f), GreenDeep.copy(alpha = 0.2f)),
+            colors = listOf(GreenAccent.copy(alpha = 0.18f), GreenDeep.copy(alpha = 0.1f)),
             alignment = Alignment.TopStart,
             offsetX = (-90).dp,
             offsetY = 60.dp
         )
         Blob(
             size = 260.dp,
-            colors = listOf(Color(0x668EB69B), Color(0x99DAF1DE)),
+            colors = listOf(Color(0x338EB69B), Color(0x4DDAF1DE)),
             alignment = Alignment.TopEnd,
             offsetX = 70.dp,
             offsetY = (-40).dp
         )
         Blob(
             size = 380.dp,
-            colors = listOf(GreenDeep.copy(alpha = 0.18f), GreenAccent.copy(alpha = 0.28f)),
+            colors = listOf(GreenDeep.copy(alpha = 0.09f), GreenAccent.copy(alpha = 0.14f)),
             alignment = Alignment.BottomEnd,
             offsetX = 100.dp,
             offsetY = 140.dp
-        )
-        Blob(
-            size = 220.dp,
-            colors = listOf(Color(0x808EB69B), Color(0xB3DAF1DE)),
-            alignment = Alignment.BottomStart,
-            offsetX = (-50).dp,
-            offsetY = 240.dp
-        )
-        Blob(
-            size = 180.dp,
-            colors = listOf(Color(0x80FFFFFF), Color(0x80DAF1DE)),
-            alignment = Alignment.Center,
-            offsetX = 40.dp,
-            offsetY = (-80).dp
         )
     }
 }

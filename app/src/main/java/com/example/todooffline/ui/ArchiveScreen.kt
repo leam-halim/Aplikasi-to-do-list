@@ -20,9 +20,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -44,6 +46,7 @@ fun ArchiveScreen(
     tasks: List<Task>,
     onToggle: (Task) -> Unit,
     onDelete: (Task) -> Unit,
+    onClear: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val archived = tasks.filter { it.isDone }
@@ -61,6 +64,8 @@ fun ArchiveScreen(
 
     var appeared by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { appeared = true }
+
+    var showClearDialog by remember { mutableStateOf(false) }
 
     if (archived.isEmpty()) {
         Column(
@@ -102,7 +107,7 @@ fun ArchiveScreen(
                     .fillMaxWidth()
                     .padding(16.dp),
                 shape = RoundedCornerShape(24.dp),
-                alpha = 0.45f
+                alpha = 0.7f
             ) {
                 Row(
                     modifier = Modifier.padding(20.dp),
@@ -114,7 +119,7 @@ fun ArchiveScreen(
                         tint = GreenAccent
                     )
                     Spacer(modifier = Modifier.width(12.dp))
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Arsip Tugas",
                             style = MaterialTheme.typography.titleLarge,
@@ -126,6 +131,11 @@ fun ArchiveScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
+                    if (archived.isNotEmpty()) {
+                        TextButton(onClick = { showClearDialog = true }) {
+                            Text("Kosongkan")
+                        }
                     }
                 }
             }
@@ -180,6 +190,23 @@ fun ArchiveScreen(
         }
 
         item { Spacer(modifier = Modifier.height(80.dp)) }
+    }
+
+    if (showClearDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearDialog = false },
+            title = { Text("Kosongkan arsip?") },
+            text = { Text("${archived.size} tugas selesai akan dihapus permanen.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showClearDialog = false
+                    onClear()
+                }) { Text("Kosongkan", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearDialog = false }) { Text("Batal") }
+            }
+        )
     }
 }
 

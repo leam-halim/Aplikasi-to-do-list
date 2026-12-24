@@ -21,6 +21,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.todooffline.data.Task
 import com.example.todooffline.ui.theme.GreenAccent
+import com.example.todooffline.ui.theme.StatusError
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -56,17 +60,23 @@ fun HomeScreen(
 ) {
     val active = tasks.filter { !it.isDone }
 
+    val overdue = active.filter {
+        it.dueDate != null && it.dueDate!! < todayStart
+    }.sortedBy { it.dueDate }
     val todayTasks = active.filter {
-        it.dueDate != null && it.dueDate!! <= todayStart
+        it.dueDate != null && it.dueDate!! == todayStart
     }
     val upcoming = active.filter {
         it.dueDate != null && it.dueDate!! > todayStart
-    }
+    }.sortedBy { it.dueDate }
     val noDate = active.filter { it.dueDate == null }
 
-    // Progress ring scope: all tasks due today or overdue (including done)
+    // Progress ring scope: tugas hari ini (selesai atau belum) + tugas terlambat yang belum selesai
     val progressScope = tasks.filter {
-        it.dueDate != null && it.dueDate!! <= todayStart
+        it.dueDate != null && (
+            it.dueDate!! == todayStart ||
+                (it.dueDate!! < todayStart && !it.isDone)
+            )
     }
     val doneCount = progressScope.count { it.isDone }
     val total = progressScope.size
@@ -79,14 +89,14 @@ fun HomeScreen(
         modifier = modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        if (todayTasks.isNotEmpty() || total > 0) {
+        if (todayTasks.isNotEmpty() || overdue.isNotEmpty() || total > 0) {
             item(key = "today_card") {
                 GlassCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(16.dp),
                     shape = RoundedCornerShape(24.dp),
-                    alpha = 0.55f,
+                    alpha = 0.75f,
                     elevation = 12.dp
                 ) {
                     Row(
@@ -103,8 +113,15 @@ fun HomeScreen(
                                 )
                                 if (streak > 0) {
                                     Spacer(modifier = Modifier.width(8.dp))
+                                    Icon(
+                                        Icons.Filled.LocalFireDepartment,
+                                        contentDescription = "Streak",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(2.dp))
                                     Text(
-                                        text = "🔥 $streak",
+                                        text = "$streak",
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.primary
@@ -115,7 +132,7 @@ fun HomeScreen(
                             Text(
                                 text = when {
                                     total == 0 -> "Tidak ada tugas jatuh tempo"
-                                    doneCount == total -> "Semua tugas selesai 🎉"
+                                    doneCount == total -> "Semua tugas selesai"
                                     else -> "$doneCount/$total selesai"
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
@@ -125,6 +142,23 @@ fun HomeScreen(
                         ProgressRing(progress = progress, done = doneCount, total = total)
                     }
                 }
+            }
+        }
+
+        if (overdue.isNotEmpty()) {
+            item(key = "overdue_header") {
+                SectionHeader("Terlambat", overdue.size, StatusError)
+            }
+            items(overdue, key = { "od_${it.id}" }) { task ->
+                TaskRowAnimated(
+                    task = task,
+                    appeared = appeared,
+                    isOverdue = true,
+                    onToggle = onToggle,
+                    onEdit = onEdit,
+                    onDelete = onDelete,
+                    modifier = Modifier.animateItem()
+                )
             }
         }
 
@@ -231,6 +265,7 @@ private fun SectionHeader(title: String, count: Int, color: Color) {
 private fun TaskRowAnimated(
     task: Task,
     appeared: Boolean,
+    isOverdue: Boolean = false,
     onToggle: (Task) -> Unit,
     onEdit: (Task) -> Unit,
     onDelete: (Task) -> Unit,
@@ -246,7 +281,8 @@ private fun TaskRowAnimated(
             task = task,
             onToggle = { onToggle(task) },
             onEdit = { onEdit(task) },
-            onDelete = { onDelete(task) }
+            onDelete = { onDelete(task) },
+            isOverdue = isOverdue
         )
     }
 }

@@ -159,18 +159,22 @@ fun TaskDialog(
                 }
 
                 if (dueDate != null) {
-                    Text("Jam pengingat (wajib)", style = MaterialTheme.typography.labelMedium)
+                    Text("Jam pengingat (opsional)", style = MaterialTheme.typography.labelMedium)
                     OutlinedButton(
                         onClick = { showTimePicker = true },
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            String.format(
-                                Locale("id"),
-                                "Atur jam: %02d:%02d",
-                                pickedHour,
-                                pickedMinute
-                            ) + if (timeConfirmed) "  ✓" else ""
+                            if (timeConfirmed) {
+                                String.format(
+                                    Locale("id"),
+                                    "Jam: %02d:%02d",
+                                    pickedHour,
+                                    pickedMinute
+                                )
+                            } else {
+                                "Atur jam pengingat (opsional)"
+                            }
                         )
                     }
                 }
@@ -194,11 +198,8 @@ fun TaskDialog(
                         recurrence != Recurrence.NONE && dueDate == null -> {
                             error = "Tugas berulang wajib punya tanggal"
                         }
-                        dueDate != null && !timeConfirmed -> {
-                            error = "Atur jam pengingat dulu karena tanggal sudah dipilih"
-                        }
                         else -> {
-                            val reminder: Long? = if (dueDate != null) {
+                            val reminder: Long? = if (dueDate != null && timeConfirmed) {
                                 buildReminder(dueDate!!, pickedHour, pickedMinute)
                             } else {
                                 null

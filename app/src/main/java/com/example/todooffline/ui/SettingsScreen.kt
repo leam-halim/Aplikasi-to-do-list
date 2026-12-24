@@ -31,9 +31,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -41,9 +46,11 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -56,6 +63,7 @@ import androidx.core.content.ContextCompat
 import com.example.todooffline.ui.theme.GreenAccent
 import com.example.todooffline.ui.theme.StatusError
 import com.example.todooffline.ui.theme.StatusOk
+import java.util.Locale
 
 @Composable
 fun SettingsScreen(
@@ -63,6 +71,8 @@ fun SettingsScreen(
     streak: Int = 0,
     isDark: Boolean = false,
     onDarkModeChange: (Boolean) -> Unit = {},
+    onExport: (Uri) -> Unit = {},
+    onImport: (Uri) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -81,6 +91,16 @@ fun SettingsScreen(
         ActivityResultContracts.RequestPermission()
     ) { refreshKey++ }
 
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri -> uri?.let(onExport) }
+
+    var showImportConfirm by remember { mutableStateOf<Uri?>(null) }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri -> if (uri != null) showImportConfirm = uri }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -88,7 +108,7 @@ fun SettingsScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        GlassCard(alpha = 0.5f, elevation = 10.dp) {
+        GlassCard(alpha = 0.72f, elevation = 10.dp) {
             Column(modifier = Modifier.padding(20.dp)) {
                 Text(
                     text = "Pengaturan & Izin",
@@ -104,14 +124,16 @@ fun SettingsScreen(
             }
         }
 
-        GlassCard(alpha = 0.5f, elevation = 10.dp) {
+        GlassCard(alpha = 0.72f, elevation = 10.dp) {
             Row(
                 modifier = Modifier.padding(20.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "🔥",
-                    style = MaterialTheme.typography.headlineMedium
+                Icon(
+                    Icons.Filled.LocalFireDepartment,
+                    contentDescription = null,
+                    tint = GreenAccent,
+                    modifier = Modifier.size(32.dp)
                 )
                 Spacer(modifier = Modifier.width(12.dp))
                 Column {
@@ -129,14 +151,16 @@ fun SettingsScreen(
             }
         }
 
-        GlassCard(alpha = 0.5f, elevation = 10.dp) {
+        GlassCard(alpha = 0.72f, elevation = 10.dp) {
             Row(
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = if (isDark) "🌙" else "☀️",
-                    style = MaterialTheme.typography.headlineMedium
+                Icon(
+                    if (isDark) Icons.Filled.DarkMode else Icons.Filled.LightMode,
+                    contentDescription = null,
+                    tint = GreenAccent,
+                    modifier = Modifier.size(30.dp)
                 )
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
@@ -161,6 +185,51 @@ fun SettingsScreen(
                         uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 )
+            }
+        }
+
+        GlassCard(alpha = 0.72f, elevation = 10.dp) {
+            Column(modifier = Modifier.padding(20.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Filled.Save,
+                        contentDescription = null,
+                        tint = GreenAccent,
+                        modifier = Modifier.size(26.dp)
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        text = "Backup Data",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Ekspor semua tugas sebagai file JSON, atau impor backup untuk menggantikan data saat ini.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            val stamp = java.text.SimpleDateFormat(
+                                "yyyyMMdd", Locale.ROOT
+                            ).format(java.util.Date())
+                            exportLauncher.launch("todooffline-$stamp.json")
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Ekspor")
+                    }
+                    OutlinedButton(
+                        onClick = { importLauncher.launch(arrayOf("application/json", "*/*")) },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Impor")
+                    }
+                }
             }
         }
 
@@ -209,7 +278,7 @@ fun SettingsScreen(
             }
         }
 
-        GlassCard(alpha = 0.5f) {
+        GlassCard(alpha = 0.72f) {
             Column(modifier = Modifier.padding(20.dp)) {
                 Text(
                     text = "Diagnostik",
@@ -243,7 +312,7 @@ fun SettingsScreen(
             }
         }
 
-        GlassCard(alpha = 0.45f) {
+        GlassCard(alpha = 0.68f) {
             Row(
                 modifier = Modifier.padding(20.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -272,6 +341,28 @@ fun SettingsScreen(
 
         Spacer(modifier = Modifier.height(80.dp))
     }
+
+    showImportConfirm?.let { uri ->
+        AlertDialog(
+            onDismissRequest = { showImportConfirm = null },
+            title = { Text("Impor backup?") },
+            text = {
+                Text(
+                    "Semua tugas saat ini akan diganti dengan isi file backup. " +
+                        "Tindakan ini tidak bisa dibatalkan."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showImportConfirm = null
+                    onImport(uri)
+                }) { Text("Impor & Ganti") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showImportConfirm = null }) { Text("Batal") }
+            }
+        )
+    }
 }
 
 @Composable
@@ -283,7 +374,7 @@ private fun PermissionItem(
     actionText: String,
     onAction: () -> Unit
 ) {
-    GlassCard(alpha = 0.5f, elevation = 8.dp) {
+    GlassCard(alpha = 0.72f, elevation = 8.dp) {
         Row(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically

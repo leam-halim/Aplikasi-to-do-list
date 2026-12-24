@@ -2,11 +2,21 @@
 
 package com.example.todooffline
 
+import android.Manifest
 import android.app.Activity
+import android.app.AlarmManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -19,21 +29,30 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -50,9 +69,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.todooffline.data.Difficulty
@@ -68,6 +89,8 @@ import com.example.todooffline.ui.theme.GreenAccent
 import com.example.todooffline.ui.theme.GreenDeep
 import com.example.todooffline.ui.theme.GlassWhite
 import com.example.todooffline.ui.theme.TodoOfflineTheme
+import kotlinx.coroutines.delay
+import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -84,7 +107,6 @@ class MainActivity : ComponentActivity() {
             SideEffect {
                 val window = (view.context as Activity).window
                 val controller = WindowCompat.getInsetsController(window, view)
-                // Dark icons on light theme, light icons on dark theme
                 controller.isAppearanceLightStatusBars = !isDark
                 controller.isAppearanceLightNavigationBars = !isDark
             }
@@ -109,6 +131,13 @@ class MainActivity : ComponentActivity() {
 
 private class Tab(val label: String, val icon: ImageVector)
 
+private enum class SortMode(val label: String) {
+    NEWEST("Terbaru"),
+    DATE("Tanggal"),
+    TITLE("Judul"),
+    DIFFICULTY("Kesulitan")
+}
+
 @Composable
 fun AppRoot(
     viewModel: TaskViewModel = viewModel(),
@@ -117,9 +146,78 @@ fun AppRoot(
 ) {
     val tasks by viewModel.tasks.collectAsState()
     val streak by viewModel.streak.collectAsState()
+    val context = LocalContext.current
 
     LaunchedEffect(Unit) {
         viewModel.onAppOpen()
+    }
+
+    // --- Onboarding izin saat pertama buka ---
+    val settingsPrefs = remember {
+        context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    }
+    var showOnboarding by remember {
+        mutableStateOf(!settingsPrefs.getBoolean("onboarding_done", false))
+    }
+
+    fun finishOnboarding() {
+        settingsPrefs.edit().putBoolean("onboarding_done", true).apply()
+        showOnboarding = false
+    }
+
+    fun openBatteryAndFinish() {
+        try {
+            context.startActivity(
+                Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                    data = Uri.parse("package:${context.packageName}")
+                }
+            )
+        } catch (e: Exception) {
+            try {
+                context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+            } catch (e2: Exception) {
+            }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            if (!am.canScheduleExactAlarms()) {
+                try {
+                    context.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM))
+                } catch (e: Exception) {
+                }
+            }
+        }
+        finishOnboarding()
+    }
+
+    val notifLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { openBatteryAndFinish() }
+
+    // --- Search & sort ---
+    val searchActive = remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    var sortMode by remember { mutableStateOf(SortMode.NEWEST) }
+    var showSortMenu by remember { mutableStateOf(false) }
+
+    val displayTasks = remember(tasks, searchQuery, sortMode) {
+        var list = tasks
+        if (searchQuery.isNotBlank()) {
+            list = list.filter { it.title.contains(searchQuery, ignoreCase = true) }
+        }
+        when (sortMode) {
+            SortMode.NEWEST -> list.sortedWith(
+                compareBy<Task> { it.isDone }.thenByDescending { it.id }
+            )
+
+            SortMode.DATE -> list.sortedWith(
+                compareBy<Task> { it.dueDate == null }.thenBy { it.dueDate ?: 0L }
+            )
+
+            SortMode.TITLE -> list.sortedBy { it.title.lowercase(Locale.ROOT) }
+
+            SortMode.DIFFICULTY -> list.sortedByDescending { it.difficulty.ordinal }
+        }
     }
 
     val tabs = listOf(
@@ -132,17 +230,31 @@ fun AppRoot(
     var selectedTab by remember { mutableIntStateOf(0) }
     var showAddDialog by remember { mutableStateOf(false) }
     var editingTask by remember { mutableStateOf<Task?>(null) }
-    var deletingTask by remember { mutableStateOf<Task?>(null) }
 
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(Unit) {
-        viewModel.events.collect { message ->
-            snackbarHostState.showSnackbar(message)
+        viewModel.events.collect { event ->
+            val result = snackbarHostState.showSnackbar(
+                message = event.text,
+                actionLabel = event.undoTask?.let { "Urungkan" },
+                duration = if (event.long) SnackbarDuration.Long else SnackbarDuration.Short,
+                withDismissAction = event.undoTask != null
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                event.undoTask?.let { viewModel.restoreTask(it) }
+            }
         }
     }
 
-    val todayStart = remember { localDayStart() }
+    var todayStart by remember { mutableStateOf(localDayStart()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(60_000)
+            val now = localDayStart()
+            if (now != todayStart) todayStart = now
+        }
+    }
 
     Scaffold(
         containerColor = Color.Transparent,
@@ -159,15 +271,68 @@ fun AppRoot(
         topBar = {
             TopAppBar(
                 title = {
-                    Text(
-                        text = when (selectedTab) {
-                            0 -> "Daftar Tugas"
-                            1 -> "Kalender"
-                            2 -> "Arsip"
-                            else -> "Pengaturan"
-                        },
-                        fontWeight = FontWeight.Bold
-                    )
+                    if (searchActive.value) {
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            placeholder = { Text("Cari tugas…") },
+                            singleLine = true,
+                            modifier = Modifier.padding(vertical = 4.dp)
+                        )
+                    } else {
+                        Text(
+                            text = when (selectedTab) {
+                                0 -> "Daftar Tugas"
+                                1 -> "Kalender"
+                                2 -> "Arsip"
+                                else -> "Pengaturan"
+                            },
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                },
+                actions = {
+                    if (selectedTab in listOf(0, 2)) {
+                        IconButton(onClick = {
+                            searchActive.value = !searchActive.value
+                            if (!searchActive.value) searchQuery = ""
+                        }) {
+                            Icon(
+                                if (searchActive.value) Icons.Filled.Close
+                                else Icons.Filled.Search,
+                                contentDescription = if (searchActive.value) "Tutup pencarian"
+                                else "Cari"
+                            )
+                        }
+                        IconButton(onClick = { showSortMenu = true }) {
+                            Icon(
+                                Icons.Filled.MoreVert,
+                                contentDescription = "Urutkan"
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showSortMenu,
+                            onDismissRequest = { showSortMenu = false }
+                        ) {
+                            SortMode.entries.forEach { mode ->
+                                DropdownMenuItem(
+                                    text = { Text(mode.label) },
+                                    onClick = {
+                                        sortMode = mode
+                                        showSortMenu = false
+                                    },
+                                    trailingIcon = {
+                                        if (sortMode == mode) {
+                                            Icon(
+                                                Icons.Filled.Check,
+                                                contentDescription = null
+                                            )
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = if (isDark) GreenDeep.copy(alpha = 0.85f) else GlassWhite,
@@ -182,7 +347,11 @@ fun AppRoot(
                 tabs.forEachIndexed { index, tab ->
                     NavigationBarItem(
                         selected = selectedTab == index,
-                        onClick = { selectedTab = index },
+                        onClick = {
+                            selectedTab = index
+                            searchActive.value = false
+                            searchQuery = ""
+                        },
                         icon = {
                             Icon(tab.icon, contentDescription = tab.label)
                         },
@@ -222,28 +391,29 @@ fun AppRoot(
         ) { tab ->
             when (tab) {
                 0 -> HomeScreen(
-                    tasks = tasks,
+                    tasks = displayTasks,
                     todayStart = todayStart,
                     streak = streak,
                     onToggle = { viewModel.toggleDone(it) },
                     onEdit = { editingTask = it },
-                    onDelete = { deletingTask = it },
+                    onDelete = { viewModel.deleteTask(it) },
                     modifier = Modifier.padding(innerPadding)
                 )
 
                 1 -> CalendarScreen(
-                    tasks = tasks,
+                    tasks = displayTasks,
                     todayStart = todayStart,
                     onToggle = { viewModel.toggleDone(it) },
                     onEdit = { editingTask = it },
-                    onDelete = { deletingTask = it },
+                    onDelete = { viewModel.deleteTask(it) },
                     modifier = Modifier.padding(innerPadding)
                 )
 
                 2 -> ArchiveScreen(
-                    tasks = tasks,
+                    tasks = displayTasks,
                     onToggle = { viewModel.toggleDone(it) },
-                    onDelete = { deletingTask = it },
+                    onDelete = { viewModel.deleteTask(it) },
+                    onClear = { viewModel.clearArchive() },
                     modifier = Modifier.padding(innerPadding)
                 )
 
@@ -252,10 +422,42 @@ fun AppRoot(
                     streak = streak,
                     isDark = isDark,
                     onDarkModeChange = onDarkModeChange,
+                    onExport = { uri -> viewModel.exportTo(uri) },
+                    onImport = { uri -> viewModel.importFrom(uri) },
                     modifier = Modifier.padding(innerPadding)
                 )
             }
         }
+    }
+
+    if (showOnboarding) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { },
+            title = { Text("Aktifkan Pengingat") },
+            text = {
+                Text(
+                    "Agar tugas mengingatkan Anda tepat waktu, izinkan notifikasi " +
+                        "dan nonaktifkan penghemat baterai untuk aplikasi ini. " +
+                        "Anda juga bisa mengaturnya nanti lewat tab Pengaturan."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        ContextCompat.checkSelfPermission(
+                            context, Manifest.permission.POST_NOTIFICATIONS
+                        ) != PackageManager.PERMISSION_GRANTED
+                    ) {
+                        notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        openBatteryAndFinish()
+                    }
+                }) { Text("Aktifkan Sekarang") }
+            },
+            dismissButton = {
+                TextButton(onClick = { finishOnboarding() }) { Text("Nanti Saja") }
+            }
+        )
     }
 
     if (showAddDialog) {
@@ -299,23 +501,6 @@ fun AppRoot(
                 editingTask = null
             },
             onDismiss = { editingTask = null }
-        )
-    }
-
-    deletingTask?.let { task ->
-        AlertDialog(
-            onDismissRequest = { deletingTask = null },
-            title = { Text("Hapus tugas?") },
-            text = { Text("\"${task.title}\" akan dihapus permanen.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.deleteTask(task)
-                    deletingTask = null
-                }) { Text("Hapus", color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = {
-                TextButton(onClick = { deletingTask = null }) { Text("Batal") }
-            }
         )
     }
 }

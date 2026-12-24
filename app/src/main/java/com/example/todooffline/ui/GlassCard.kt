@@ -24,7 +24,7 @@ import com.example.todooffline.ui.theme.DarkGlassBorder
 fun GlassCard(
     modifier: Modifier = Modifier,
     shape: RoundedCornerShape = RoundedCornerShape(24.dp),
-    alpha: Float = 0.45f,
+    alpha: Float = 0.7f,
     elevation: Dp = 10.dp,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit

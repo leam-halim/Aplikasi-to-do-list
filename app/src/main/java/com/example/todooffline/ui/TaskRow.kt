@@ -2,19 +2,28 @@ package com.example.todooffline.ui
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -25,10 +34,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.todooffline.data.Difficulty
+import com.example.todooffline.data.Recurrence
 import com.example.todooffline.data.Task
+import com.example.todooffline.ui.theme.GreenAccent
+import com.example.todooffline.ui.theme.GreenDeep
+import com.example.todooffline.ui.theme.SoftGreen
+import com.example.todooffline.ui.theme.SoftOrange
+import com.example.todooffline.ui.theme.SoftRed
+import com.example.todooffline.ui.theme.StatusError
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 
 @Composable
 fun TaskRow(
@@ -36,7 +54,86 @@ fun TaskRow(
     onToggle: () -> Unit,
     onEdit: (() -> Unit)? = null,
     onDelete: () -> Unit,
+    isOverdue: Boolean = false,
     modifier: Modifier = Modifier
+) {
+    val dismissState = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            when (value) {
+                SwipeToDismissBoxValue.StartToEnd -> {
+                    onToggle()
+                    false
+                }
+
+                SwipeToDismissBoxValue.EndToStart -> {
+                    onDelete()
+                    false
+                }
+
+                SwipeToDismissBoxValue.Settled -> false
+            }
+        },
+        positionalThreshold = { total -> total * 0.3f }
+    )
+
+    SwipeToDismissBox(
+        state = dismissState,
+        enableDismissFromStartToEnd = true,
+        enableDismissFromEndToStart = true,
+        backgroundContent = { SwipeBackground(dismissState.dismissDirection) },
+        modifier = modifier.fillMaxWidth()
+    ) {
+        TaskRowContent(
+            task = task,
+            onToggle = onToggle,
+            onEdit = onEdit,
+            isOverdue = isOverdue
+        )
+    }
+}
+
+@Composable
+private fun SwipeBackground(direction: SwipeToDismissBoxValue) {
+    val bg = when (direction) {
+        SwipeToDismissBoxValue.StartToEnd -> GreenAccent
+        SwipeToDismissBoxValue.EndToStart -> StatusError
+        SwipeToDismissBoxValue.Settled -> Color.Transparent
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(bg, RoundedCornerShape(20.dp))
+            .padding(horizontal = 24.dp),
+        contentAlignment = when (direction) {
+            SwipeToDismissBoxValue.StartToEnd -> Alignment.CenterStart
+            SwipeToDismissBoxValue.EndToStart -> Alignment.CenterEnd
+            SwipeToDismissBoxValue.Settled -> Alignment.Center
+        }
+    ) {
+        when (direction) {
+            SwipeToDismissBoxValue.StartToEnd -> Icon(
+                Icons.Filled.Check,
+                contentDescription = "Tandai selesai",
+                tint = GreenDeep
+            )
+
+            SwipeToDismissBoxValue.EndToStart -> Icon(
+                Icons.Filled.Delete,
+                contentDescription = "Hapus",
+                tint = Color.White
+            )
+
+            SwipeToDismissBoxValue.Settled -> Unit
+        }
+    }
+}
+
+@Composable
+private fun TaskRowContent(
+    task: Task,
+    onToggle: () -> Unit,
+    onEdit: (() -> Unit)?,
+    isOverdue: Boolean
 ) {
     val checkedScale by animateFloatAsState(
         targetValue = if (task.isDone) 0.92f else 1f,
@@ -45,7 +142,7 @@ fun TaskRow(
     )
 
     GlassCard(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 5.dp)
             .graphicsLayer {
@@ -54,8 +151,9 @@ fun TaskRow(
                 alpha = if (task.isDone) 0.65f else 1f
             },
         shape = RoundedCornerShape(20.dp),
-        alpha = 0.5f,
-        elevation = 8.dp
+        alpha = 0.72f,
+        elevation = 8.dp,
+        onClick = onEdit
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -76,45 +174,133 @@ fun TaskRow(
                     },
                     fontWeight = if (task.isDone) FontWeight.Normal else FontWeight.Medium
                 )
-                val dateLabel = buildString {
-                    if (task.recurrence != com.example.todooffline.data.Recurrence.NONE) {
-                        append("🔁 ${task.recurrence.label}")
+                val infoParts = buildList {
+                    add(
+                        InfoPart(
+                            text = task.difficulty.label,
+                            color = difficultyColor(task.difficulty),
+                            bold = true
+                        )
+                    )
+                    if (isOverdue && !task.isDone) {
+                        add(
+                            InfoPart(
+                                text = "Terlambat${overdueSuffix(task.dueDate)}",
+                                color = StatusError,
+                                bold = true
+                            )
+                        )
+                    }
+                    if (task.recurrence != Recurrence.NONE) {
+                        add(
+                            InfoPart(
+                                text = task.recurrence.label,
+                                color = MaterialTheme.colorScheme.primary,
+                                icon = { RecurrenceIcon() }
+                            )
+                        )
                     }
                     task.dueDate?.let {
-                        if (isNotEmpty()) append("   ")
-                        append("📅 ${formatDay(it)}")
+                        add(
+                            InfoPart(
+                                text = formatDay(it),
+                                color = if (isOverdue && !task.isDone) {
+                                    StatusError
+                                } else {
+                                    MaterialTheme.colorScheme.primary
+                                },
+                                icon = { DateIcon() }
+                            )
+                        )
                     }
                     task.reminderTime?.let {
-                        if (isNotEmpty()) append("   ")
-                        append("🔔 ${formatClock(it)}")
+                        add(
+                            InfoPart(
+                                text = formatClock(it),
+                                color = MaterialTheme.colorScheme.primary,
+                                icon = { ReminderIcon() }
+                            )
+                        )
                     }
                 }
-                if (dateLabel.isNotEmpty()) {
-                    Text(
-                        text = dateLabel,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                if (infoParts.isNotEmpty()) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .graphicsLayer(alpha = if (task.isDone) 0.7f else 1f)
+                    ) {
+                        infoParts.forEach { part ->
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                part.icon?.invoke()
+                                Text(
+                                    text = part.text,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = part.color,
+                                    fontWeight = if (part.bold) FontWeight.SemiBold else FontWeight.Normal,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
                 }
-            }
-            if (!task.isDone && onEdit != null) {
-                IconButton(onClick = onEdit) {
-                    Icon(
-                        Icons.Filled.Edit,
-                        contentDescription = "Edit",
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
-            IconButton(onClick = onDelete) {
-                Icon(
-                    Icons.Filled.Delete,
-                    contentDescription = "Hapus",
-                    tint = MaterialTheme.colorScheme.error
-                )
             }
         }
     }
+}
+
+private data class InfoPart(
+    val text: String,
+    val color: Color,
+    val bold: Boolean = false,
+    val icon: (@Composable () -> Unit)? = null
+)
+
+@Composable
+private fun RecurrenceIcon() {
+    Icon(
+        Icons.Outlined.Repeat,
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.graphicsLayer { scaleX = 0.85f; scaleY = 0.85f }
+    )
+}
+
+@Composable
+private fun DateIcon() {
+    Icon(
+        Icons.Filled.DateRange,
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.graphicsLayer { scaleX = 0.85f; scaleY = 0.85f }
+    )
+}
+
+@Composable
+private fun ReminderIcon() {
+    Icon(
+        Icons.Outlined.Notifications,
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.graphicsLayer { scaleX = 0.85f; scaleY = 0.85f }
+    )
+}
+
+private fun difficultyColor(difficulty: Difficulty): Color = when (difficulty) {
+    Difficulty.LOW -> SoftGreen
+    Difficulty.MEDIUM -> SoftOrange
+    Difficulty.HIGH -> SoftRed
+}
+
+private fun overdueSuffix(dueDate: Long?): String {
+    if (dueDate == null) return ""
+    val days = TimeUnit.MILLISECONDS.toDays(localDayStart() - dueDate).toInt()
+    return if (days <= 1) "" else " $days hari"
 }
 
 fun formatDay(millis: Long): String {
