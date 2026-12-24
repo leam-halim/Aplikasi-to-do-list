@@ -276,7 +276,10 @@ fun AppRoot(
     val displayTasks = remember(tasks, searchQuery, sortMode) {
         var list = tasks
         if (searchQuery.isNotBlank()) {
-            list = list.filter { it.title.contains(searchQuery, ignoreCase = true) }
+            list = list.filter {
+                it.title.contains(searchQuery, ignoreCase = true) ||
+                    it.notes.contains(searchQuery, ignoreCase = true)
+            }
         }
         when (sortMode) {
             SortMode.NEWEST -> list.sortedWith(
