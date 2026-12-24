@@ -22,7 +22,12 @@ class ReminderReceiver : BroadcastReceiver() {
                     val dao = TaskDatabase.getInstance(context).taskDao()
                     val task = dao.getAllOnce().find { it.id == taskId }
                     if (task != null && !task.isDone) {
-                        dao.update(task.copy(isDone = true))
+                        dao.update(
+                            task.copy(
+                                isDone = true,
+                                completedAt = System.currentTimeMillis()
+                            )
+                        )
                         ReminderScheduler(context).cancel(taskId)
                         val prefs =
                             context.getSharedPreferences("streak", Context.MODE_PRIVATE)

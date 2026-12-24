@@ -24,5 +24,7 @@ data class Task(
     val dueDate: Long? = null,
     val reminderTime: Long? = null,
     val isDone: Boolean = false,
-    val recurrence: Recurrence = Recurrence.NONE
+    val recurrence: Recurrence = Recurrence.NONE,
+    val notes: String = "",
+    val completedAt: Long? = null
 )

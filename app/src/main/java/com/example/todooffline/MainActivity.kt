@@ -475,9 +475,10 @@ fun AppRoot(
             initialDueDate = null,
             initialReminderTime = null,
             initialRecurrence = com.example.todooffline.data.Recurrence.NONE,
-            onConfirm = { title, difficulty, dueDate, reminder, recurrence ->
+            initialNotes = "",
+            onConfirm = { title, difficulty, dueDate, reminder, recurrence, notes ->
                 if (title.isNotBlank()) {
-                    viewModel.addTask(title, difficulty, dueDate, reminder, recurrence)
+                    viewModel.addTask(title, difficulty, dueDate, reminder, recurrence, notes)
                 }
                 showAddDialog = false
             },
@@ -493,7 +494,8 @@ fun AppRoot(
             initialDueDate = task.dueDate,
             initialReminderTime = task.reminderTime,
             initialRecurrence = task.recurrence,
-            onConfirm = { title, difficulty, dueDate, reminder, recurrence ->
+            initialNotes = task.notes,
+            onConfirm = { title, difficulty, dueDate, reminder, recurrence, notes ->
                 if (title.isNotBlank()) {
                     viewModel.updateTask(
                         task.copy(
@@ -501,7 +503,8 @@ fun AppRoot(
                             difficulty = difficulty,
                             dueDate = dueDate,
                             reminderTime = reminder,
-                            recurrence = recurrence
+                            recurrence = recurrence,
+                            notes = notes
                         )
                     )
                 }

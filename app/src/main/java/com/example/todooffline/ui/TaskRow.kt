@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Notes
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
@@ -182,6 +183,15 @@ private fun TaskRowContent(
                             bold = true
                         )
                     )
+                    if (task.notes.isNotBlank()) {
+                        add(
+                            InfoPart(
+                                text = "Catatan",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                icon = { NoteIcon() }
+                            )
+                        )
+                    }
                     if (isOverdue && !task.isDone) {
                         add(
                             InfoPart(
@@ -287,6 +297,16 @@ private fun ReminderIcon() {
         Icons.Outlined.Notifications,
         contentDescription = null,
         tint = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.graphicsLayer { scaleX = 0.85f; scaleY = 0.85f }
+    )
+}
+
+@Composable
+private fun NoteIcon() {
+    Icon(
+        Icons.Outlined.Notes,
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.graphicsLayer { scaleX = 0.85f; scaleY = 0.85f }
     )
 }

@@ -51,12 +51,21 @@ fun TaskDialog(
     initialDueDate: Long?,
     initialReminderTime: Long?,
     initialRecurrence: Recurrence = Recurrence.NONE,
-    onConfirm: (String, Difficulty, dueDate: Long?, reminderTime: Long?, Recurrence) -> Unit,
+    initialNotes: String = "",
+    onConfirm: (
+        String,
+        Difficulty,
+        dueDate: Long?,
+        reminderTime: Long?,
+        Recurrence,
+        notes: String
+    ) -> Unit,
     onDismiss: () -> Unit
 ) {
     var taskTitle by remember { mutableStateOf(initialTitle) }
     var difficulty by remember { mutableStateOf(initialDifficulty) }
     var recurrence by remember { mutableStateOf(initialRecurrence) }
+    var notes by remember { mutableStateOf(initialNotes) }
     var error by remember { mutableStateOf<String?>(null) }
 
     var dueDate by remember { mutableStateOf(initialDueDate) }
@@ -101,6 +110,15 @@ fun TaskDialog(
                     label = { Text("Judul tugas") },
                     singleLine = true,
                     isError = taskTitle.isBlank() && error != null,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = notes,
+                    onValueChange = { notes = it },
+                    label = { Text("Catatan (opsional)") },
+                    minLines = 2,
+                    maxLines = 4,
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -215,7 +233,8 @@ fun TaskDialog(
                                             difficulty,
                                             dueDate,
                                             reminder,
-                                            recurrence
+                                            recurrence,
+                                            notes.trim()
                                         )
                                     }
                                 }

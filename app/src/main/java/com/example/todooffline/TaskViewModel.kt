@@ -50,7 +50,8 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
         difficulty: Difficulty,
         dueDate: Long?,
         reminderTime: Long?,
-        recurrence: Recurrence = Recurrence.NONE
+        recurrence: Recurrence = Recurrence.NONE,
+        notes: String = ""
     ) {
         viewModelScope.launch {
             val id = dao.insert(
@@ -59,7 +60,8 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
                     difficulty = difficulty,
                     dueDate = dueDate,
                     reminderTime = reminderTime,
-                    recurrence = recurrence
+                    recurrence = recurrence,
+                    notes = notes
                 )
             )
             if (reminderTime != null && reminderTime > System.currentTimeMillis()) {
@@ -113,7 +115,10 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
 
     fun toggleDone(task: Task) {
         viewModelScope.launch {
-            val updated = task.copy(isDone = !task.isDone)
+            val updated = task.copy(
+                isDone = !task.isDone,
+                completedAt = if (!task.isDone) System.currentTimeMillis() else null
+            )
             dao.update(updated)
             if (updated.isDone) {
                 scheduler.cancel(updated.id)
@@ -169,7 +174,8 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
             val reset = task.copy(
                 isDone = false,
                 dueDate = nextDue,
-                reminderTime = nextReminder
+                reminderTime = nextReminder,
+                completedAt = null
             )
             dao.update(reset)
             val time = reset.reminderTime
@@ -247,6 +253,8 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
                             put("reminderTime", t.reminderTime ?: JSONObject.NULL)
                             put("isDone", t.isDone)
                             put("recurrence", t.recurrence.name)
+                            put("notes", t.notes)
+                            put("completedAt", t.completedAt ?: JSONObject.NULL)
                         }
                     )
                 }
@@ -294,7 +302,9 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
                 isDone = o.optBoolean("isDone", false),
                 recurrence = runCatching {
                     Recurrence.valueOf(o.getString("recurrence"))
-                }.getOrDefault(Recurrence.NONE)
+                }.getOrDefault(Recurrence.NONE),
+                notes = o.optString("notes", ""),
+                completedAt = if (o.isNull("completedAt")) null else o.getLong("completedAt")
             )
             dao.insert(task)
             val time = task.reminderTime
