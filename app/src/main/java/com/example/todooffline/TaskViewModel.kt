@@ -117,7 +117,8 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
             dao.update(updated)
             if (updated.isDone) {
                 scheduler.cancel(updated.id)
-                updateStreakOnCompletion()
+                val newStreak = StreakTracker.onTaskCompleted(dao, prefs)
+                _streak.value = newStreak
                 val partOfToday =
                     updated.dueDate != null && updated.dueDate!! <= localDayStart()
                 val dayComplete = partOfToday && isAllDueTodayDone()
@@ -190,30 +191,10 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
         return localDayStart(next)
     }
 
-    private suspend fun updateStreakOnCompletion() {
-        val todayStart = localDayStart()
-        val all = dao.getAllOnce()
-        val relevant = all.filter { it.dueDate != null && it.dueDate!! <= todayStart }
-        if (relevant.isEmpty()) return
-        if (relevant.any { !it.isDone }) return
-
-        val lastCompleted = prefs.getLong("lastCompletedDay", 0L)
-        if (lastCompleted == todayStart) return
-
-        val yesterday = localDayStart(todayStart - 1)
-        val current = prefs.getInt("currentStreak", 0)
-        val newStreak = if (lastCompleted == yesterday) current + 1 else 1
-        prefs.edit()
-            .putInt("currentStreak", newStreak)
-            .putLong("lastCompletedDay", todayStart)
-            .apply()
-        _streak.value = newStreak
-    }
-
     private suspend fun isAllDueTodayDone(): Boolean {
         val todayStart = localDayStart()
         val all = dao.getAllOnce()
-        val dueToday = all.filter { it.dueDate != null && it.dueDate!! <= todayStart }
+        val dueToday = all.filter { it.dueDate != null && it.dueDate!! == todayStart }
         return dueToday.isNotEmpty() && dueToday.all { it.isDone }
     }
 
@@ -227,13 +208,7 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun refreshStreak(todayStart: Long) {
-        val lastCompleted = prefs.getLong("lastCompletedDay", 0L)
-        if (lastCompleted == 0L) return
-        val yesterday = localDayStart(todayStart - 1)
-        if (lastCompleted < yesterday) {
-            prefs.edit().putInt("currentStreak", 0).apply()
-            _streak.value = 0
-        }
+        _streak.value = StreakTracker.refresh(prefs, todayStart)
     }
 
     fun testAlarm() {

@@ -24,6 +24,9 @@ class ReminderReceiver : BroadcastReceiver() {
                     if (task != null && !task.isDone) {
                         dao.update(task.copy(isDone = true))
                         ReminderScheduler(context).cancel(taskId)
+                        val prefs =
+                            context.getSharedPreferences("streak", Context.MODE_PRIVATE)
+                        com.example.todooffline.StreakTracker.onTaskCompleted(dao, prefs)
                     }
                     val manager =
                         context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

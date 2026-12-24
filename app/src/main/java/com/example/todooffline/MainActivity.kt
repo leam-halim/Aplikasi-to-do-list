@@ -97,11 +97,16 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            val darkMode = remember {
-                getSharedPreferences("settings", MODE_PRIVATE)
-                    .getBoolean("dark_mode", false)
+            val prefs = remember { getSharedPreferences("settings", MODE_PRIVATE) }
+            var themeMode by remember {
+                mutableStateOf(prefs.getString("theme_mode", "system") ?: "system")
             }
-            var isDark by remember { mutableStateOf(darkMode) }
+            val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+            val isDark = when (themeMode) {
+                "light" -> false
+                "dark" -> true
+                else -> systemDark
+            }
 
             val view = LocalView.current
             SideEffect {
@@ -114,13 +119,10 @@ class MainActivity : ComponentActivity() {
             TodoOfflineTheme(darkTheme = isDark) {
                 GlassBackground {
                     AppRoot(
-                        isDark = isDark,
-                        onDarkModeChange = { enabled ->
-                            isDark = enabled
-                            getSharedPreferences("settings", MODE_PRIVATE)
-                                .edit()
-                                .putBoolean("dark_mode", enabled)
-                                .apply()
+                        themeMode = themeMode,
+                        onThemeModeChange = { mode ->
+                            themeMode = mode
+                            prefs.edit().putString("theme_mode", mode).apply()
                         }
                     )
                 }
@@ -141,12 +143,17 @@ private enum class SortMode(val label: String) {
 @Composable
 fun AppRoot(
     viewModel: TaskViewModel = viewModel(),
-    isDark: Boolean = false,
-    onDarkModeChange: (Boolean) -> Unit = {}
+    themeMode: String = "system",
+    onThemeModeChange: (String) -> Unit = {}
 ) {
     val tasks by viewModel.tasks.collectAsState()
     val streak by viewModel.streak.collectAsState()
     val context = LocalContext.current
+    val isDark = when (themeMode) {
+        "light" -> false
+        "dark" -> true
+        else -> androidx.compose.foundation.isSystemInDarkTheme()
+    }
 
     LaunchedEffect(Unit) {
         viewModel.onAppOpen()
@@ -401,7 +408,7 @@ fun AppRoot(
                 )
 
                 1 -> CalendarScreen(
-                    tasks = displayTasks,
+                    tasks = tasks,
                     todayStart = todayStart,
                     onToggle = { viewModel.toggleDone(it) },
                     onEdit = { editingTask = it },
@@ -420,8 +427,8 @@ fun AppRoot(
                 else -> SettingsScreen(
                     onTestAlarm = { viewModel.testAlarm() },
                     streak = streak,
-                    isDark = isDark,
-                    onDarkModeChange = onDarkModeChange,
+                    themeMode = themeMode,
+                    onThemeModeChange = onThemeModeChange,
                     onExport = { uri -> viewModel.exportTo(uri) },
                     onImport = { uri -> viewModel.importFrom(uri) },
                     modifier = Modifier.padding(innerPadding)

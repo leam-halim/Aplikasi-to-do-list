@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
 package com.example.todooffline.ui
 
 import android.Manifest
@@ -8,7 +10,6 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
-import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -37,14 +38,17 @@ import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -69,8 +73,8 @@ import java.util.Locale
 fun SettingsScreen(
     onTestAlarm: () -> Unit,
     streak: Int = 0,
-    isDark: Boolean = false,
-    onDarkModeChange: (Boolean) -> Unit = {},
+    themeMode: String = "system",
+    onThemeModeChange: (String) -> Unit = {},
     onExport: (Uri) -> Unit = {},
     onImport: (Uri) -> Unit = {},
     modifier: Modifier = Modifier
@@ -152,39 +156,54 @@ fun SettingsScreen(
         }
 
         GlassCard(alpha = 0.72f, elevation = 10.dp) {
-            Row(
+            Column(
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Icon(
-                    if (isDark) Icons.Filled.DarkMode else Icons.Filled.LightMode,
-                    contentDescription = null,
-                    tint = GreenAccent,
-                    modifier = Modifier.size(30.dp)
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Mode Gelap",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        if (themeMode == "dark") Icons.Filled.DarkMode
+                        else if (themeMode == "light") Icons.Filled.LightMode
+                        else Icons.Filled.Settings,
+                        contentDescription = null,
+                        tint = GreenAccent,
+                        modifier = Modifier.size(30.dp)
                     )
-                    Text(
-                        text = if (isDark) "Tema gelap aktif" else "Tema terang aktif",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column {
+                        Text(
+                            text = "Tema",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = when (themeMode) {
+                                "light" -> "Tema terang selalu aktif"
+                                "dark" -> "Tema gelap selalu aktif"
+                                else -> "Mengikuti pengaturan HP"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
-                Switch(
-                    checked = isDark,
-                    onCheckedChange = onDarkModeChange,
-                    colors = SwitchDefaults.colors(
-                        checkedTrackColor = MaterialTheme.colorScheme.primary,
-                        checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                        uncheckedTrackColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
-                        uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    val options = listOf(
+                        Triple("system", "System", Icons.Filled.Settings),
+                        Triple("light", "Terang", Icons.Filled.LightMode),
+                        Triple("dark", "Gelap", Icons.Filled.DarkMode)
                     )
-                )
+                    options.forEachIndexed { index, (mode, label, _) ->
+                        SegmentedButton(
+                            selected = themeMode == mode,
+                            onClick = { onThemeModeChange(mode) },
+                            shape = SegmentedButtonDefaults.itemShape(
+                                index = index,
+                                count = options.size
+                            )
+                        ) { Text(label) }
+                    }
+                }
             }
         }
 
@@ -420,25 +439,25 @@ private fun canScheduleExactAlarms(context: Context): Boolean {
 }
 
 private fun openBatteryOptimizationSettings(context: Context) {
-    val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+    val intent = Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
         data = Uri.parse("package:${context.packageName}")
     }
     try {
         context.startActivity(intent)
     } catch (e: Exception) {
-        context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        context.startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
     }
 }
 
 private fun openExactAlarmSettings(context: Context) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        context.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM))
+        context.startActivity(Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM))
     }
 }
 
 private fun openAppSettings(context: Context) {
     context.startActivity(
-        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+        Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
             data = Uri.parse("package:${context.packageName}")
         }
     )

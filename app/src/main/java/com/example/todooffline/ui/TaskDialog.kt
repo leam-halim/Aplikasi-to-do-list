@@ -76,6 +76,7 @@ fun TaskDialog(
         )
     }
     var timeConfirmed by remember { mutableStateOf(initialReminderTime != null) }
+    var reminderEdited by remember { mutableStateOf(false) }
 
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
@@ -188,38 +189,40 @@ fun TaskDialog(
                 }
             }
         },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    when {
-                        taskTitle.isBlank() -> {
-                            error = "Judul tugas wajib diisi"
-                        }
-                        recurrence != Recurrence.NONE && dueDate == null -> {
-                            error = "Tugas berulang wajib punya tanggal"
-                        }
-                        else -> {
-                            val reminder: Long? = if (dueDate != null && timeConfirmed) {
-                                buildReminder(dueDate!!, pickedHour, pickedMinute)
-                            } else {
-                                null
+                    confirmButton = {
+                    TextButton(
+                        onClick = {
+                            when {
+                                taskTitle.isBlank() -> {
+                                    error = "Judul tugas wajib diisi"
+                                }
+                                recurrence != Recurrence.NONE && dueDate == null -> {
+                                    error = "Tugas berulang wajib punya tanggal"
+                                }
+                                else -> {
+                                    val reminder: Long? = if (dueDate != null && timeConfirmed) {
+                                        buildReminder(dueDate!!, pickedHour, pickedMinute)
+                                    } else {
+                                        null
+                                    }
+                                    if (reminder != null && reminderEdited &&
+                                        reminder <= System.currentTimeMillis()
+                                    ) {
+                                        error = "Jam sudah lewat. Pilih jam di masa depan."
+                                    } else {
+                                        onConfirm(
+                                            taskTitle.trim(),
+                                            difficulty,
+                                            dueDate,
+                                            reminder,
+                                            recurrence
+                                        )
+                                    }
+                                }
                             }
-                            if (reminder != null && reminder <= System.currentTimeMillis()) {
-                                error = "Jam sudah lewat. Pilih jam di masa depan."
-                            } else {
-                                onConfirm(
-                                    taskTitle.trim(),
-                                    difficulty,
-                                    dueDate,
-                                    reminder,
-                                    recurrence
-                                )
-                            }
                         }
-                    }
-                }
-            ) { Text("Simpan") }
-        },
+                    ) { Text("Simpan") }
+                },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Batal") }
         }
@@ -259,17 +262,18 @@ fun TaskDialog(
         AlertDialog(
             onDismissRequest = { showTimePicker = false },
             text = { TimePicker(state = timePickerState) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        pickedHour = timePickerState.hour
-                        pickedMinute = timePickerState.minute
-                        timeConfirmed = true
-                        error = null
-                        showTimePicker = false
-                    }
-                ) { Text("OK") }
-            },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                pickedHour = timePickerState.hour
+                                pickedMinute = timePickerState.minute
+                                timeConfirmed = true
+                                reminderEdited = true
+                                error = null
+                                showTimePicker = false
+                            }
+                        ) { Text("OK") }
+                    },
             dismissButton = {
                 TextButton(onClick = { showTimePicker = false }) { Text("Batal") }
             }
