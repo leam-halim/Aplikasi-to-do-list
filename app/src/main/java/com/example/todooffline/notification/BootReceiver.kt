@@ -3,7 +3,6 @@ package com.example.todooffline.notification
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import com.example.todooffline.data.TaskDatabase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -16,14 +15,7 @@ class BootReceiver : BroadcastReceiver() {
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val dao = TaskDatabase.getInstance(context).taskDao()
-                val tasks = dao.getUpcomingReminders(System.currentTimeMillis())
-                val scheduler = ReminderScheduler(context)
-                tasks.forEach { task ->
-                    task.reminderTime?.let { time ->
-                        scheduler.schedule(task.id, task.title, time)
-                    }
-                }
+                TimeChangeReceiver.rescheduleAll(context)
             } finally {
                 pendingResult.finish()
             }

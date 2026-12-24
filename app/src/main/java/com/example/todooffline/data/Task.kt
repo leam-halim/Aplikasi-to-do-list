@@ -1,6 +1,8 @@
 package com.example.todooffline.data
 
 import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
 enum class Difficulty(val label: String) {
@@ -24,5 +26,32 @@ data class Task(
     val dueDate: Long? = null,
     val reminderTime: Long? = null,
     val isDone: Boolean = false,
-    val recurrence: Recurrence = Recurrence.NONE
+    val recurrence: Recurrence = Recurrence.NONE,
+    val notes: String = "",
+    val completedAt: Long? = null,
+    val tags: String = ""
+) {
+    fun tagList(): List<String> =
+        tags.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+}
+
+@Entity(
+    tableName = "subtasks",
+    foreignKeys = [
+        ForeignKey(
+            entity = Task::class,
+            parentColumns = ["id"],
+            childColumns = ["taskId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index("taskId")]
+)
+data class Subtask(
+    @PrimaryKey(autoGenerate = true)
+    val id: Int = 0,
+    val taskId: Int,
+    val title: String,
+    val isDone: Boolean = false,
+    val position: Int = 0
 )

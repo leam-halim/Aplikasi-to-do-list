@@ -108,7 +108,7 @@ fun CalendarScreen(
     } ?: emptyList()
 
     val upcomingByDay = remember(tasks, todayStart) {
-        tasks.filter { it.dueDate != null && it.dueDate!! > todayStart && !it.isDone }
+        tasks.filter { it.dueDate != null && !it.isDone }
             .groupBy { it.dueDate!! }
             .toList()
             .sortedBy { it.first }
@@ -121,7 +121,7 @@ fun CalendarScreen(
                     .fillMaxWidth()
                     .padding(16.dp),
                 shape = RoundedCornerShape(28.dp),
-                alpha = 0.5f,
+                alpha = 0.72f,
                 elevation = 12.dp
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
@@ -246,6 +246,8 @@ fun CalendarScreen(
                             onToggle = { onToggle(task) },
                             onEdit = { onEdit(task) },
                             onDelete = { onDelete(task) },
+                            isOverdue = task.dueDate != null &&
+                                task.dueDate!! < todayStart && !task.isDone,
                             modifier = Modifier.animateItem()
                         )
                     }
@@ -272,19 +274,19 @@ fun CalendarScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     shape = RoundedCornerShape(24.dp),
-                    alpha = 0.5f,
+                    alpha = 0.72f,
                     elevation = 10.dp
                 ) {
                     Column(modifier = Modifier.padding(20.dp)) {
                         Text(
-                            text = "Jadwal Mendatang",
+                            text = "Jadwal Tugas",
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "${upcomingByDay.sumOf { it.second.size }} tugas ke depan",
+                            text = "${upcomingByDay.sumOf { it.second.size }} tugas terjadwal",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -308,6 +310,7 @@ fun CalendarScreen(
                         onToggle = { onToggle(task) },
                         onEdit = { onEdit(task) },
                         onDelete = { onDelete(task) },
+                        isOverdue = task.dueDate != null && task.dueDate!! < todayStart && !task.isDone,
                         modifier = Modifier.animateItem()
                     )
                 }

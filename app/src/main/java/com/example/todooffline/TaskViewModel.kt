@@ -1,14 +1,19 @@
 package com.example.todooffline
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.todooffline.data.Difficulty
 import com.example.todooffline.data.Recurrence
+import com.example.todooffline.data.Subtask
 import com.example.todooffline.data.Task
 import com.example.todooffline.data.TaskDatabase
 import com.example.todooffline.notification.ReminderScheduler
+import com.example.todooffline.ui.SubtaskDraft
 import com.example.todooffline.ui.localDayStart
+import com.example.todooffline.widget.TodoWidget
+import androidx.glance.appwidget.updateAll
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -16,34 +21,45 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
+data class AppEvent(
+    val text: String,
+    val undoTask: Task? = null,
+    val long: Boolean = false
+)
+
 class TaskViewModel(application: Application) : AndroidViewModel(application) {
 
     private val dao = TaskDatabase.getInstance(application).taskDao()
+    private val subtaskDao = TaskDatabase.getInstance(application).subtaskDao()
     private val scheduler = ReminderScheduler(application)
     private val prefs = application.getSharedPreferences("streak", Application.MODE_PRIVATE)
-    private val settingsPrefs =
-        application.getSharedPreferences("settings", Application.MODE_PRIVATE)
 
     val tasks = dao.getAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    private val _events = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val subtasks = subtaskDao.getAll()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    private val _events = MutableSharedFlow<AppEvent>(extraBufferCapacity = 8)
     val events = _events.asSharedFlow()
 
     private val _streak = MutableStateFlow(prefs.getInt("currentStreak", 0))
     val streak = _streak.asStateFlow()
 
-    private val _darkMode = MutableStateFlow(settingsPrefs.getBoolean("dark_mode", false))
-    val darkMode = _darkMode.asStateFlow()
-
-    fun setDarkMode(enabled: Boolean) {
-        settingsPrefs.edit().putBoolean("dark_mode", enabled).apply()
-        _darkMode.value = enabled
+    private fun refreshWidgets() {
+        viewModelScope.launch {
+            try {
+                TodoWidget().updateAll(getApplication())
+            } catch (_: Exception) {
+            }
+        }
     }
 
     fun addTask(
@@ -51,7 +67,10 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
         difficulty: Difficulty,
         dueDate: Long?,
         reminderTime: Long?,
-        recurrence: Recurrence = Recurrence.NONE
+        recurrence: Recurrence = Recurrence.NONE,
+        notes: String = "",
+        tags: String = "",
+        subtaskDrafts: List<SubtaskDraft> = emptyList()
     ) {
         viewModelScope.launch {
             val id = dao.insert(
@@ -60,31 +79,69 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
                     difficulty = difficulty,
                     dueDate = dueDate,
                     reminderTime = reminderTime,
-                    recurrence = recurrence
+                    recurrence = recurrence,
+                    notes = notes,
+                    tags = tags
                 )
-            )
+            ).toInt()
+            replaceSubtasks(id, subtaskDrafts, existing = emptyList())
             if (reminderTime != null && reminderTime > System.currentTimeMillis()) {
-                val exact = scheduler.schedule(id.toInt(), title, reminderTime)
+                val exact = scheduler.schedule(id, title, reminderTime)
                 _events.emit(
-                    if (exact) "Tugas disimpan. Pengingat: ${formatTime(reminderTime)}"
-                    else "Tugas disimpan. Pengingat (approx): ${formatTime(reminderTime)}"
+                    if (exact) AppEvent("Tugas disimpan. Pengingat: ${formatTime(reminderTime)}")
+                    else AppEvent("Tugas disimpan. Pengingat (approx): ${formatTime(reminderTime)}")
                 )
             } else {
-                _events.emit("Tugas disimpan")
+                _events.emit(AppEvent("Tugas disimpan"))
             }
+            refreshWidgets()
         }
     }
 
-    fun updateTask(task: Task) {
+    fun updateTask(task: Task, subtaskDrafts: List<SubtaskDraft>? = null) {
         viewModelScope.launch {
             scheduler.cancel(task.id)
             dao.update(task)
+            subtaskDrafts?.let { drafts ->
+                val existing = subtaskDao.getAllOnce().filter { it.taskId == task.id }
+                replaceSubtasks(task.id, drafts, existing)
+            }
             val time = task.reminderTime
             if (time != null && time > System.currentTimeMillis() && !task.isDone) {
                 scheduler.schedule(task.id, task.title, time)
-                _events.emit("Tugas diperbarui. Pengingat: ${formatTime(time)}")
+                _events.emit(AppEvent("Tugas diperbarui. Pengingat: ${formatTime(time)}"))
             } else {
-                _events.emit("Tugas diperbarui")
+                _events.emit(AppEvent("Tugas diperbarui"))
+            }
+            refreshWidgets()
+        }
+    }
+
+    private suspend fun replaceSubtasks(
+        taskId: Int,
+        drafts: List<SubtaskDraft>,
+        existing: List<Subtask>
+    ) {
+        val existingById = existing.associateBy { it.id }
+        val keptIds = drafts.filter { it.id != 0 }.map { it.id }.toSet()
+        existing.filter { it.id !in keptIds }.forEach { subtaskDao.delete(it) }
+        drafts.forEachIndexed { index, draft ->
+            if (draft.id != 0 && existingById.containsKey(draft.id)) {
+                val old = existingById.getValue(draft.id)
+                if (old.title != draft.title || old.isDone != draft.isDone || old.position != index) {
+                    subtaskDao.update(
+                        old.copy(title = draft.title, isDone = draft.isDone, position = index)
+                    )
+                }
+            } else {
+                subtaskDao.insert(
+                    Subtask(
+                        taskId = taskId,
+                        title = draft.title,
+                        isDone = draft.isDone,
+                        position = index
+                    )
+                )
             }
         }
     }
@@ -92,23 +149,60 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteTask(task: Task) {
         viewModelScope.launch {
             scheduler.cancel(task.id)
+            subtaskDao.deleteForTask(task.id)
             dao.delete(task)
-            _events.emit("Tugas dihapus")
+            _events.emit(AppEvent("Tugas dihapus", undoTask = task))
+            refreshWidgets()
+        }
+    }
+
+    fun restoreTask(task: Task) {
+        viewModelScope.launch {
+            try {
+                val restoredId = try {
+                    dao.insert(task)
+                    task.id
+                } catch (e: Exception) {
+                    dao.insert(task.copy(id = 0)).toInt()
+                }
+                val time = task.reminderTime
+                if (time != null && time > System.currentTimeMillis() && !task.isDone) {
+                    scheduler.schedule(restoredId, task.title, time)
+                }
+                _events.emit(AppEvent("Tugas dipulihkan"))
+                refreshWidgets()
+            } catch (e: Exception) {
+                _events.emit(AppEvent("Tidak bisa memulihkan tugas"))
+            }
         }
     }
 
     fun toggleDone(task: Task) {
         viewModelScope.launch {
-            val updated = task.copy(isDone = !task.isDone)
+            val updated = task.copy(
+                isDone = !task.isDone,
+                completedAt = if (!task.isDone) System.currentTimeMillis() else null
+            )
             dao.update(updated)
             if (updated.isDone) {
                 scheduler.cancel(updated.id)
-                updateStreakOnCompletion()
+                val newStreak = StreakTracker.onTaskCompleted(dao, prefs)
+                _streak.value = newStreak
+                val partOfToday =
+                    updated.dueDate != null && updated.dueDate!! <= localDayStart()
+                val dayComplete = partOfToday && isAllDueTodayDone()
                 _events.emit(
-                    if (updated.recurrence != Recurrence.NONE) {
-                        "Tugas selesai. Akan muncul lagi ${updated.recurrence.label.lowercase()}"
-                    } else {
-                        "Tugas ditandai selesai"
+                    when {
+                        dayComplete -> AppEvent(
+                            text = streakCelebrationText(),
+                            long = true
+                        )
+
+                        updated.recurrence != Recurrence.NONE -> AppEvent(
+                            "Tugas selesai. Akan muncul lagi ${updated.recurrence.label.lowercase()}"
+                        )
+
+                        else -> AppEvent("Tugas ditandai selesai")
                     }
                 )
             } else {
@@ -116,8 +210,16 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
                 if (time != null && time > System.currentTimeMillis()) {
                     scheduler.schedule(updated.id, updated.title, time)
                 }
-                _events.emit("Tugas dibuka kembali")
+                _events.emit(AppEvent("Tugas dibuka kembali"))
             }
+            refreshWidgets()
+        }
+    }
+
+    fun toggleSubtask(subtask: Subtask) {
+        viewModelScope.launch {
+            subtaskDao.update(subtask.copy(isDone = !subtask.isDone))
+            refreshWidgets()
         }
     }
 
@@ -144,7 +246,8 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
             val reset = task.copy(
                 isDone = false,
                 dueDate = nextDue,
-                reminderTime = nextReminder
+                reminderTime = nextReminder,
+                completedAt = null
             )
             dao.update(reset)
             val time = reset.reminderTime
@@ -154,56 +257,121 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun advanceDueDate(current: Long, recurrence: Recurrence, todayStart: Long): Long {
-        val step =
-            if (recurrence == Recurrence.WEEKLY) Calendar.WEEK_OF_YEAR else Calendar.DAY_OF_MONTH
-        val cal = Calendar.getInstance().apply { timeInMillis = current }
-        var next = current
-        while (next < todayStart) {
-            cal.add(step, 1)
-            next = cal.timeInMillis
-        }
-        return localDayStart(next)
-    }
+    private fun advanceDueDate(current: Long, recurrence: Recurrence, todayStart: Long): Long =
+        com.example.todooffline.core.TaskLogic.advanceDueDate(current, recurrence, todayStart)
 
-    private suspend fun updateStreakOnCompletion() {
+    private suspend fun isAllDueTodayDone(): Boolean {
         val todayStart = localDayStart()
         val all = dao.getAllOnce()
-        val relevant = all.filter { it.dueDate != null && it.dueDate!! <= todayStart }
-        if (relevant.isEmpty()) return
-        if (relevant.any { !it.isDone }) return
+        val dueToday = all.filter { it.dueDate != null && it.dueDate!! == todayStart }
+        return dueToday.isNotEmpty() && dueToday.all { it.isDone }
+    }
 
-        val lastCompleted = prefs.getLong("lastCompletedDay", 0L)
-        if (lastCompleted == todayStart) return
-
-        val yesterday = localDayStart(todayStart - 1)
-        val current = prefs.getInt("currentStreak", 0)
-        val newStreak = if (lastCompleted == yesterday) current + 1 else 1
-        prefs.edit()
-            .putInt("currentStreak", newStreak)
-            .putLong("lastCompletedDay", todayStart)
-            .apply()
-        _streak.value = newStreak
+    private fun streakCelebrationText(): String {
+        val s = _streak.value
+        return if (s > 0) {
+            "Semua tugas hari ini selesai! Streak: $s hari"
+        } else {
+            "Semua tugas hari ini selesai!"
+        }
     }
 
     private fun refreshStreak(todayStart: Long) {
-        val lastCompleted = prefs.getLong("lastCompletedDay", 0L)
-        if (lastCompleted == 0L) return
-        val yesterday = localDayStart(todayStart - 1)
-        if (lastCompleted < yesterday) {
-            prefs.edit().putInt("currentStreak", 0).apply()
-            _streak.value = 0
-        }
+        _streak.value = StreakTracker.refresh(prefs, todayStart)
     }
 
     fun testAlarm() {
         viewModelScope.launch {
             val exact = scheduler.scheduleTest(10_000)
             _events.emit(
-                if (exact) "Alarm uji berbunyi dalam 10 detik"
-                else "Alarm uji (approx) dalam 10 detik — izin alarm presisi belum aktif"
+                if (exact) AppEvent("Alarm uji berbunyi dalam 10 detik")
+                else AppEvent("Alarm uji (approx) dalam 10 detik — izin alarm presisi belum aktif")
             )
         }
+    }
+
+    fun clearArchive() {
+        viewModelScope.launch {
+            val count = dao.deleteAllDone()
+            _events.emit(AppEvent("Arsip dikosongkan ($count tugas)"))
+            refreshWidgets()
+        }
+    }
+
+    fun exportTo(uri: Uri) {
+        viewModelScope.launch {
+            try {
+                val tasks = dao.getAllOnce()
+                val allSubtasks = subtaskDao.getAllOnce().groupBy { it.taskId }
+                val json = com.example.todooffline.core.BackupLogic.toJson(
+                    com.example.todooffline.core.BackupLogic.Snapshot(
+                        tasks = tasks,
+                        subtasksByTask = allSubtasks,
+                        streakCurrent = prefs.getInt("currentStreak", 0),
+                        streakLastCompletedDay = prefs.getLong("lastCompletedDay", 0L)
+                    )
+                )
+                getApplication<Application>().contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(json.toByteArray(Charsets.UTF_8))
+                } ?: throw IllegalStateException("Tidak bisa menulis file")
+                _events.emit(AppEvent("Data berhasil diekspor (${tasks.size} tugas)"))
+            } catch (e: Exception) {
+                _events.emit(AppEvent("Gagal mengekspor data"))
+            }
+        }
+    }
+
+    fun importFrom(uri: Uri) {
+        viewModelScope.launch {
+            try {
+                val json = getApplication<Application>().contentResolver
+                    .openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+                    ?: throw IllegalStateException("Tidak bisa membaca file")
+                val count = applyImportJson(json)
+                onAppOpen()
+                _events.emit(AppEvent("Berhasil impor $count tugas"))
+                refreshWidgets()
+            } catch (e: Exception) {
+                _events.emit(AppEvent("Gagal mengimpor file — format tidak dikenali"))
+            }
+        }
+    }
+
+    private suspend fun applyImportJson(json: String): Int {
+        val parsed = com.example.todooffline.core.BackupLogic.fromJson(json)
+        dao.getAllOnce().forEach { scheduler.cancel(it.id) }
+        subtaskDao.deleteAll()
+        dao.deleteAll()
+        parsed.streak?.let { (current, lastDay) ->
+            prefs.edit()
+                .putInt("currentStreak", current)
+                .putLong("lastCompletedDay", lastDay)
+                .apply()
+            _streak.value = current
+        }
+        var count = 0
+        parsed.tasks.forEach { task ->
+            val newId = dao.insert(task.copy(id = 0)).toInt()
+            parsed.subtasksByTask[task.id]?.let { subs ->
+                replaceSubtasks(
+                    newId,
+                    subs.map {
+                        com.example.todooffline.ui.SubtaskDraft(
+                            title = it.title,
+                            isDone = it.isDone,
+                            position = it.position
+                        )
+                    },
+                    existing = emptyList()
+                )
+            }
+            val time = task.reminderTime
+            if (!task.isDone && time != null && time > System.currentTimeMillis()) {
+                scheduler.schedule(newId, task.title, time)
+            }
+            count++
+        }
+        return count
     }
 
     private fun formatTime(millis: Long): String {
