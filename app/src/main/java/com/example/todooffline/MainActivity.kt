@@ -95,11 +95,13 @@ import java.util.Locale
 class MainActivity : ComponentActivity() {
 
     private val sharedPayload = mutableStateOf<Pair<String, String>?>(null)
+    private val quickAddRequested = mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         captureShareIntent(intent)
+        registerQuickAddShortcut()
         setContent {
             val prefs = remember { getSharedPreferences("settings", MODE_PRIVATE) }
             var themeMode by remember {
@@ -130,7 +132,9 @@ class MainActivity : ComponentActivity() {
                         },
                         sharedTitle = sharedPayload.value?.first,
                         sharedNotes = sharedPayload.value?.second,
-                        onSharedConsumed = { sharedPayload.value = null }
+                        onSharedConsumed = { sharedPayload.value = null },
+                        quickAdd = quickAddRequested.value,
+                        onQuickAddConsumed = { quickAddRequested.value = false }
                     )
                 }
             }
@@ -140,6 +144,9 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         captureShareIntent(intent)
+        if (intent.action == ACTION_QUICK_ADD) {
+            quickAddRequested.value = true
+        }
     }
 
     private fun captureShareIntent(intent: Intent?) {
@@ -152,6 +159,36 @@ class MainActivity : ComponentActivity() {
                 sharedPayload.value = title to notes
             }
         }
+        if (intent?.action == ACTION_QUICK_ADD) {
+            quickAddRequested.value = true
+        }
+    }
+
+    private fun registerQuickAddShortcut() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try {
+                val shortcutManager =
+                    getSystemService(android.content.pm.ShortcutManager::class.java)
+                val shortcut = android.content.pm.ShortcutInfo.Builder(this, "quick_add")
+                    .setShortLabel("Tambah Tugas")
+                    .setLongLabel("Tambah tugas baru")
+                    .setIcon(
+                        android.graphics.drawable.Icon.createWithResource(
+                            this, R.drawable.ic_launcher_foreground
+                        )
+                    )
+                    .setIntent(
+                        Intent(this, MainActivity::class.java).setAction(ACTION_QUICK_ADD)
+                    )
+                    .build()
+                shortcutManager.dynamicShortcuts = listOf(shortcut)
+            } catch (e: Exception) {
+            }
+        }
+    }
+
+    companion object {
+        const val ACTION_QUICK_ADD = "com.example.todooffline.QUICK_ADD"
     }
 }
 
@@ -171,7 +208,9 @@ fun AppRoot(
     onThemeModeChange: (String) -> Unit = {},
     sharedTitle: String? = null,
     sharedNotes: String? = null,
-    onSharedConsumed: () -> Unit = {}
+    onSharedConsumed: () -> Unit = {},
+    quickAdd: Boolean = false,
+    onQuickAddConsumed: () -> Unit = {}
 ) {
     val tasks by viewModel.tasks.collectAsState()
     val streak by viewModel.streak.collectAsState()
@@ -458,6 +497,7 @@ fun AppRoot(
                     onThemeModeChange = onThemeModeChange,
                     onExport = { uri -> viewModel.exportTo(uri) },
                     onImport = { uri -> viewModel.importFrom(uri) },
+                    tasks = tasks,
                     modifier = Modifier.padding(innerPadding)
                 )
             }
@@ -492,6 +532,13 @@ fun AppRoot(
                 TextButton(onClick = { finishOnboarding() }) { Text("Nanti Saja") }
             }
         )
+    }
+
+    LaunchedEffect(quickAdd) {
+        if (quickAdd) {
+            onQuickAddConsumed()
+            showAddDialog = true
+        }
     }
 
     if (showAddDialog) {

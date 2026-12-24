@@ -14,9 +14,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.expandVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -31,6 +32,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Info
@@ -59,15 +61,71 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.example.todooffline.data.Difficulty
+import com.example.todooffline.data.Task
 import com.example.todooffline.ui.theme.GreenAccent
 import com.example.todooffline.ui.theme.StatusError
 import com.example.todooffline.ui.theme.StatusOk
 import java.util.Locale
+
+private fun weekStart(): Long = localDayStart() - 6L * 24 * 60 * 60 * 1000
+
+@Composable
+private fun WeekBarChart(tasks: List<Task>) {
+    val todayStart = localDayStart()
+    val counts = remember(tasks) {
+        (0 until 7).map { dayOffset ->
+            val dayStart = todayStart - (6 - dayOffset) * 24L * 60 * 60 * 1000
+            dayStart to tasks.count {
+                it.completedAt != null &&
+                    it.completedAt!! >= dayStart &&
+                    it.completedAt!! < dayStart + 24L * 60 * 60 * 1000
+            }
+        }
+    }
+    val maxCount = (counts.maxOfOrNull { it.second } ?: 0).coerceAtLeast(1)
+
+    Canvas(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(72.dp)
+    ) {
+        val barWidth = size.width / 7f * 0.6f
+        val gap = size.width / 7f
+        counts.forEachIndexed { index, (_, count) ->
+            val h = (count.toFloat() / maxCount) * (size.height - 4.dp.toPx())
+            val left = index * gap + (gap - barWidth) / 2f
+            drawRoundRect(
+                color = if (count > 0) GreenAccent else Color.Gray.copy(alpha = 0.25f),
+                topLeft = Offset(left, size.height - h),
+                size = Size(barWidth, h.coerceAtLeast(4.dp.toPx())),
+                cornerRadius = CornerRadius(4.dp.toPx())
+            )
+        }
+    }
+    Row(modifier = Modifier.fillMaxWidth()) {
+        val labels = listOf("7h", "6h", "5h", "4h", "3h", "2h", "Hari")
+        labels.forEach { label ->
+            androidx.compose.material3.Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
+        }
+    }
+}
 
 @Composable
 fun SettingsScreen(
@@ -77,6 +135,7 @@ fun SettingsScreen(
     onThemeModeChange: (String) -> Unit = {},
     onExport: (Uri) -> Unit = {},
     onImport: (Uri) -> Unit = {},
+    tasks: List<com.example.todooffline.data.Task> = emptyList(),
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -293,6 +352,48 @@ fun SettingsScreen(
                         openExactAlarmSettings(context)
                         refreshKey++
                     }
+                )
+            }
+        }
+
+        GlassCard(alpha = 0.72f, elevation = 10.dp) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Filled.BarChart,
+                        contentDescription = null,
+                        tint = GreenAccent,
+                        modifier = Modifier.size(26.dp)
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        text = "Statistik 7 Hari",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                WeekBarChart(tasks = tasks)
+                val doneThisWeek = tasks.count {
+                    it.completedAt != null &&
+                        it.completedAt!! >= weekStart()
+                }
+                Text(
+                    text = "$doneThisWeek tugas diselesaikan minggu ini",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                val byDiff = tasks.filter {
+                    it.completedAt != null && it.completedAt!! >= weekStart()
+                }.groupBy { it.difficulty }
+                Text(
+                    text = "Rendah ${byDiff[Difficulty.LOW]?.size ?: 0}  ·  " +
+                        "Sedang ${byDiff[Difficulty.MEDIUM]?.size ?: 0}  ·  " +
+                        "Sulit ${byDiff[Difficulty.HIGH]?.size ?: 0}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
