@@ -6,9 +6,11 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.todooffline.data.Difficulty
 import com.example.todooffline.data.Recurrence
+import com.example.todooffline.data.Subtask
 import com.example.todooffline.data.Task
 import com.example.todooffline.data.TaskDatabase
 import com.example.todooffline.notification.ReminderScheduler
+import com.example.todooffline.ui.SubtaskDraft
 import com.example.todooffline.ui.localDayStart
 import com.example.todooffline.widget.TodoWidget
 import androidx.glance.appwidget.updateAll
@@ -35,11 +37,15 @@ data class AppEvent(
 class TaskViewModel(application: Application) : AndroidViewModel(application) {
 
     private val dao = TaskDatabase.getInstance(application).taskDao()
+    private val subtaskDao = TaskDatabase.getInstance(application).subtaskDao()
     private val scheduler = ReminderScheduler(application)
     private val prefs = application.getSharedPreferences("streak", Application.MODE_PRIVATE)
 
     val tasks = dao.getAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val subtasks = subtaskDao.getAll()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private val _events = MutableSharedFlow<AppEvent>(extraBufferCapacity = 8)
     val events = _events.asSharedFlow()
@@ -62,7 +68,9 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
         dueDate: Long?,
         reminderTime: Long?,
         recurrence: Recurrence = Recurrence.NONE,
-        notes: String = ""
+        notes: String = "",
+        tags: String = "",
+        subtaskDrafts: List<SubtaskDraft> = emptyList()
     ) {
         viewModelScope.launch {
             val id = dao.insert(
@@ -72,11 +80,13 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
                     dueDate = dueDate,
                     reminderTime = reminderTime,
                     recurrence = recurrence,
-                    notes = notes
+                    notes = notes,
+                    tags = tags
                 )
-            )
+            ).toInt()
+            replaceSubtasks(id, subtaskDrafts, existing = emptyList())
             if (reminderTime != null && reminderTime > System.currentTimeMillis()) {
-                val exact = scheduler.schedule(id.toInt(), title, reminderTime)
+                val exact = scheduler.schedule(id, title, reminderTime)
                 _events.emit(
                     if (exact) AppEvent("Tugas disimpan. Pengingat: ${formatTime(reminderTime)}")
                     else AppEvent("Tugas disimpan. Pengingat (approx): ${formatTime(reminderTime)}")
@@ -88,10 +98,14 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun updateTask(task: Task) {
+    fun updateTask(task: Task, subtaskDrafts: List<SubtaskDraft>? = null) {
         viewModelScope.launch {
             scheduler.cancel(task.id)
             dao.update(task)
+            subtaskDrafts?.let { drafts ->
+                val existing = subtaskDao.getAllOnce().filter { it.taskId == task.id }
+                replaceSubtasks(task.id, drafts, existing)
+            }
             val time = task.reminderTime
             if (time != null && time > System.currentTimeMillis() && !task.isDone) {
                 scheduler.schedule(task.id, task.title, time)
@@ -103,9 +117,39 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private suspend fun replaceSubtasks(
+        taskId: Int,
+        drafts: List<SubtaskDraft>,
+        existing: List<Subtask>
+    ) {
+        val existingById = existing.associateBy { it.id }
+        val keptIds = drafts.filter { it.id != 0 }.map { it.id }.toSet()
+        existing.filter { it.id !in keptIds }.forEach { subtaskDao.delete(it) }
+        drafts.forEachIndexed { index, draft ->
+            if (draft.id != 0 && existingById.containsKey(draft.id)) {
+                val old = existingById.getValue(draft.id)
+                if (old.title != draft.title || old.isDone != draft.isDone || old.position != index) {
+                    subtaskDao.update(
+                        old.copy(title = draft.title, isDone = draft.isDone, position = index)
+                    )
+                }
+            } else {
+                subtaskDao.insert(
+                    Subtask(
+                        taskId = taskId,
+                        title = draft.title,
+                        isDone = draft.isDone,
+                        position = index
+                    )
+                )
+            }
+        }
+    }
+
     fun deleteTask(task: Task) {
         viewModelScope.launch {
             scheduler.cancel(task.id)
+            subtaskDao.deleteForTask(task.id)
             dao.delete(task)
             _events.emit(AppEvent("Tugas dihapus", undoTask = task))
             refreshWidgets()
@@ -168,6 +212,13 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 _events.emit(AppEvent("Tugas dibuka kembali"))
             }
+            refreshWidgets()
+        }
+    }
+
+    fun toggleSubtask(subtask: Subtask) {
+        viewModelScope.launch {
+            subtaskDao.update(subtask.copy(isDone = !subtask.isDone))
             refreshWidgets()
         }
     }
@@ -260,9 +311,10 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             try {
                 val tasks = dao.getAllOnce()
+                val allSubtasks = subtaskDao.getAllOnce().groupBy { it.taskId }
                 val root = JSONObject()
                 root.put("app", "TodoOffline")
-                root.put("version", 1)
+                root.put("version", 2)
                 root.put("exportedAt", System.currentTimeMillis())
                 val arr = JSONArray()
                 tasks.forEach { t ->
@@ -277,6 +329,23 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
                             put("recurrence", t.recurrence.name)
                             put("notes", t.notes)
                             put("completedAt", t.completedAt ?: JSONObject.NULL)
+                            put("tags", t.tags)
+                            put(
+                                "subtasks",
+                                JSONArray().apply {
+                                    (allSubtasks[t.id] ?: emptyList())
+                                        .sortedBy { it.position }
+                                        .forEach { s ->
+                                            put(
+                                                JSONObject().apply {
+                                                    put("title", s.title)
+                                                    put("isDone", s.isDone)
+                                                    put("position", s.position)
+                                                }
+                                            )
+                                        }
+                                }
+                            )
                         }
                     )
                 }
@@ -325,6 +394,7 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
         val root = JSONObject(json)
         val arr = root.getJSONArray("tasks")
         dao.getAllOnce().forEach { scheduler.cancel(it.id) }
+        subtaskDao.deleteAll()
         dao.deleteAll()
         var count = 0
         for (i in 0 until arr.length()) {
@@ -342,12 +412,28 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
                     Recurrence.valueOf(o.getString("recurrence"))
                 }.getOrDefault(Recurrence.NONE),
                 notes = o.optString("notes", ""),
-                completedAt = if (o.isNull("completedAt")) null else o.getLong("completedAt")
+                completedAt = if (o.isNull("completedAt")) null else o.getLong("completedAt"),
+                tags = o.optString("tags", "")
             )
-            dao.insert(task)
+            val newId = dao.insert(task).toInt()
+            if (o.has("subtasks")) {
+                val subArr = o.getJSONArray("subtasks")
+                val drafts = mutableListOf<SubtaskDraft>()
+                for (j in 0 until subArr.length()) {
+                    val s = subArr.getJSONObject(j)
+                    drafts.add(
+                        SubtaskDraft(
+                            title = s.getString("title"),
+                            isDone = s.optBoolean("isDone", false),
+                            position = s.optInt("position", j)
+                        )
+                    )
+                }
+                replaceSubtasks(newId, drafts, existing = emptyList())
+            }
             val time = task.reminderTime
             if (!task.isDone && time != null && time > System.currentTimeMillis()) {
-                scheduler.schedule(task.id, task.title, time)
+                scheduler.schedule(newId, task.title, time)
             }
             count++
         }

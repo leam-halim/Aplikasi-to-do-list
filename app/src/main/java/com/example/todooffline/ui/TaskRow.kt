@@ -3,6 +3,7 @@ package com.example.todooffline.ui
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Notes
 import androidx.compose.material.icons.outlined.Repeat
+import androidx.compose.material.icons.outlined.Label
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -27,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -37,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.todooffline.data.Difficulty
 import com.example.todooffline.data.Recurrence
+import com.example.todooffline.data.Subtask
 import com.example.todooffline.data.Task
 import com.example.todooffline.ui.theme.GreenAccent
 import com.example.todooffline.ui.theme.GreenDeep
@@ -52,9 +56,11 @@ import java.util.concurrent.TimeUnit
 @Composable
 fun TaskRow(
     task: Task,
+    subtasks: List<Subtask> = emptyList(),
     onToggle: () -> Unit,
     onEdit: (() -> Unit)? = null,
     onDelete: () -> Unit,
+    onToggleSubtask: (Subtask) -> Unit = {},
     isOverdue: Boolean = false,
     modifier: Modifier = Modifier
 ) {
@@ -86,8 +92,10 @@ fun TaskRow(
     ) {
         TaskRowContent(
             task = task,
+            subtasks = subtasks,
             onToggle = onToggle,
             onEdit = onEdit,
+            onToggleSubtask = onToggleSubtask,
             isOverdue = isOverdue
         )
     }
@@ -132,8 +140,10 @@ private fun SwipeBackground(direction: SwipeToDismissBoxValue) {
 @Composable
 private fun TaskRowContent(
     task: Task,
+    subtasks: List<Subtask>,
     onToggle: () -> Unit,
     onEdit: (() -> Unit)?,
+    onToggleSubtask: (Subtask) -> Unit,
     isOverdue: Boolean
 ) {
     val checkedScale by animateFloatAsState(
@@ -142,6 +152,7 @@ private fun TaskRowContent(
         label = "checkedScale"
     )
     val view = androidx.compose.ui.platform.LocalView.current
+    val sortedSubtasks = remember(subtasks) { subtasks.sortedBy { it.position } }
 
     GlassCard(
         modifier = Modifier
@@ -192,12 +203,35 @@ private fun TaskRowContent(
                             bold = true
                         )
                     )
+                    if (sortedSubtasks.isNotEmpty()) {
+                        val done = sortedSubtasks.count { it.isDone }
+                        add(
+                            InfoPart(
+                                text = "$done/${sortedSubtasks.size} langkah",
+                                color = if (done == sortedSubtasks.size) {
+                                    SoftGreen
+                                } else {
+                                    MaterialTheme.colorScheme.primary
+                                },
+                                bold = true
+                            )
+                        )
+                    }
                     if (task.notes.isNotBlank()) {
                         add(
                             InfoPart(
                                 text = "Catatan",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 icon = { NoteIcon() }
+                            )
+                        )
+                    }
+                    task.tagList().forEach { tag ->
+                        add(
+                            InfoPart(
+                                text = tag,
+                                color = MaterialTheme.colorScheme.primary,
+                                icon = { TagIcon() }
                             )
                         )
                     }
@@ -268,6 +302,48 @@ private fun TaskRowContent(
                         }
                     }
                 }
+                if (sortedSubtasks.isNotEmpty() && !task.isDone) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(0.dp)
+                    ) {
+                        sortedSubtasks.forEach { sub ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onToggleSubtask(sub) }
+                            ) {
+                                Checkbox(
+                                    checked = sub.isDone,
+                                    onCheckedChange = { onToggleSubtask(sub) },
+                                    modifier = Modifier.graphicsLayer {
+                                        scaleX = 0.8f
+                                        scaleY = 0.8f
+                                    }
+                                )
+                                Text(
+                                    text = sub.title,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    textDecoration = if (sub.isDone) {
+                                        TextDecoration.LineThrough
+                                    } else {
+                                        null
+                                    },
+                                    color = if (sub.isDone) {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -316,6 +392,16 @@ private fun NoteIcon() {
         Icons.Outlined.Notes,
         contentDescription = null,
         tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.graphicsLayer { scaleX = 0.85f; scaleY = 0.85f }
+    )
+}
+
+@Composable
+private fun TagIcon() {
+    Icon(
+        Icons.Outlined.Label,
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.primary,
         modifier = Modifier.graphicsLayer { scaleX = 0.85f; scaleY = 0.85f }
     )
 }

@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.todooffline.data.Subtask
 import com.example.todooffline.data.Task
 import com.example.todooffline.ui.theme.GreenAccent
 import com.example.todooffline.ui.theme.StatusError
@@ -62,16 +63,32 @@ private enum class TaskFilter(val label: String) {
 @Composable
 fun HomeScreen(
     tasks: List<Task>,
+    subtasks: List<Subtask> = emptyList(),
     todayStart: Long,
     streak: Int,
     onToggle: (Task) -> Unit,
     onEdit: (Task) -> Unit,
     onDelete: (Task) -> Unit,
+    onToggleSubtask: (Subtask) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var filter by remember { mutableStateOf(TaskFilter.ALL) }
+    var selectedTag by remember { mutableStateOf<String?>(null) }
+
+    val allTags = remember(tasks) {
+        tasks.filter { !it.isDone }
+            .flatMap { it.tagList() }
+            .distinct()
+            .sorted()
+    }
 
     val active = tasks.filter { !it.isDone }
+        .let { list ->
+            if (selectedTag == null) list
+            else list.filter { selectedTag in it.tagList() }
+        }
+
+    val subtasksByTask = remember(subtasks) { subtasks.groupBy { it.taskId } }
 
     val overdue = active.filter {
         it.dueDate != null && it.dueDate!! < todayStart
@@ -116,6 +133,33 @@ fun HomeScreen(
                         onClick = { filter = f },
                         label = { Text(f.label) }
                     )
+                }
+            }
+        }
+
+        if (allTags.isNotEmpty()) {
+            item(key = "tag_filters") {
+                androidx.compose.foundation.layout.Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = selectedTag == null,
+                        onClick = { selectedTag = null },
+                        label = { Text("Semua Tag") }
+                    )
+                    allTags.forEach { tag ->
+                        FilterChip(
+                            selected = selectedTag == tag,
+                            onClick = {
+                                selectedTag = if (selectedTag == tag) null else tag
+                            },
+                            label = { Text(tag) }
+                        )
+                    }
                 }
             }
         }
@@ -186,9 +230,11 @@ fun HomeScreen(
                         task = task,
                         appeared = appeared,
                         isOverdue = true,
+                        subtasks = subtasksByTask[task.id] ?: emptyList(),
                         onToggle = onToggle,
                         onEdit = onEdit,
                         onDelete = onDelete,
+                        onToggleSubtask = onToggleSubtask,
                         modifier = Modifier.animateItem()
                     )
                 }
@@ -210,9 +256,11 @@ fun HomeScreen(
                     TaskRowAnimated(
                         task = task,
                         appeared = appeared,
+                        subtasks = subtasksByTask[task.id] ?: emptyList(),
                         onToggle = onToggle,
                         onEdit = onEdit,
                         onDelete = onDelete,
+                        onToggleSubtask = onToggleSubtask,
                         modifier = Modifier.animateItem()
                     )
                 }
@@ -228,9 +276,11 @@ fun HomeScreen(
                     TaskRowAnimated(
                         task = task,
                         appeared = appeared,
+                        subtasks = subtasksByTask[task.id] ?: emptyList(),
                         onToggle = onToggle,
                         onEdit = onEdit,
                         onDelete = onDelete,
+                        onToggleSubtask = onToggleSubtask,
                         modifier = Modifier.animateItem()
                     )
                 }
@@ -250,9 +300,11 @@ fun HomeScreen(
                     TaskRowAnimated(
                         task = task,
                         appeared = appeared,
+                        subtasks = subtasksByTask[task.id] ?: emptyList(),
                         onToggle = onToggle,
                         onEdit = onEdit,
                         onDelete = onDelete,
+                        onToggleSubtask = onToggleSubtask,
                         modifier = Modifier.animateItem()
                     )
                 }
@@ -337,9 +389,11 @@ private fun TaskRowAnimated(
     task: Task,
     appeared: Boolean,
     isOverdue: Boolean = false,
+    subtasks: List<Subtask> = emptyList(),
     onToggle: (Task) -> Unit,
     onEdit: (Task) -> Unit,
     onDelete: (Task) -> Unit,
+    onToggleSubtask: (Subtask) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     AnimatedVisibility(
@@ -350,9 +404,11 @@ private fun TaskRowAnimated(
     ) {
         TaskRow(
             task = task,
+            subtasks = subtasks,
             onToggle = { onToggle(task) },
             onEdit = { onEdit(task) },
             onDelete = { onDelete(task) },
+            onToggleSubtask = onToggleSubtask,
             isOverdue = isOverdue
         )
     }

@@ -222,6 +222,7 @@ fun AppRoot(
     onQuickAddConsumed: () -> Unit = {}
 ) {
     val tasks by viewModel.tasks.collectAsState()
+    val allSubtasks by viewModel.subtasks.collectAsState()
     val streak by viewModel.streak.collectAsState()
     val context = LocalContext.current
     val isDark = when (themeMode) {
@@ -477,11 +478,13 @@ fun AppRoot(
             when (tab) {
                 0 -> HomeScreen(
                     tasks = displayTasks,
+                    subtasks = allSubtasks,
                     todayStart = todayStart,
                     streak = streak,
                     onToggle = { viewModel.toggleDone(it) },
                     onEdit = { editingTask = it },
                     onDelete = { viewModel.deleteTask(it) },
+                    onToggleSubtask = { viewModel.toggleSubtask(it) },
                     modifier = Modifier.padding(innerPadding)
                 )
 
@@ -562,9 +565,13 @@ fun AppRoot(
             initialReminderTime = null,
             initialRecurrence = com.example.todooffline.data.Recurrence.NONE,
             initialNotes = "",
-            onConfirm = { title, difficulty, dueDate, reminder, recurrence, notes ->
+            initialTags = "",
+            initialSubtasks = emptyList(),
+            onConfirm = { title, difficulty, dueDate, reminder, recurrence, notes, tags, subs ->
                 if (title.isNotBlank()) {
-                    viewModel.addTask(title, difficulty, dueDate, reminder, recurrence, notes)
+                    viewModel.addTask(
+                        title, difficulty, dueDate, reminder, recurrence, notes, tags, subs
+                    )
                 }
                 showAddDialog = false
             },
@@ -581,9 +588,13 @@ fun AppRoot(
             initialReminderTime = null,
             initialRecurrence = com.example.todooffline.data.Recurrence.NONE,
             initialNotes = sharedNotes ?: "",
-            onConfirm = { title, difficulty, dueDate, reminder, recurrence, notes ->
+            initialTags = "",
+            initialSubtasks = emptyList(),
+            onConfirm = { title, difficulty, dueDate, reminder, recurrence, notes, tags, subs ->
                 if (title.isNotBlank()) {
-                    viewModel.addTask(title, difficulty, dueDate, reminder, recurrence, notes)
+                    viewModel.addTask(
+                        title, difficulty, dueDate, reminder, recurrence, notes, tags, subs
+                    )
                 }
                 onSharedConsumed()
             },
@@ -600,7 +611,11 @@ fun AppRoot(
             initialReminderTime = task.reminderTime,
             initialRecurrence = task.recurrence,
             initialNotes = task.notes,
-            onConfirm = { title, difficulty, dueDate, reminder, recurrence, notes ->
+            initialTags = task.tags,
+            initialSubtasks = com.example.todooffline.ui.draftsFromSubtasks(
+                allSubtasks.filter { it.taskId == task.id }
+            ),
+            onConfirm = { title, difficulty, dueDate, reminder, recurrence, notes, tags, subs ->
                 if (title.isNotBlank()) {
                     viewModel.updateTask(
                         task.copy(
@@ -609,8 +624,10 @@ fun AppRoot(
                             dueDate = dueDate,
                             reminderTime = reminder,
                             recurrence = recurrence,
-                            notes = notes
-                        )
+                            notes = notes,
+                            tags = tags
+                        ),
+                        subtaskDrafts = subs
                     )
                 }
                 editingTask = null

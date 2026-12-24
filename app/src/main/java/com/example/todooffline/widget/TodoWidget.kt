@@ -81,13 +81,15 @@ private fun widgetPalette(context: Context): WidgetPalette {
 class TodoWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val dao = TaskDatabase.getInstance(context).taskDao()
+        val db = TaskDatabase.getInstance(context)
+        val dao = db.taskDao()
         val todayStart = localDayStart()
         val all = dao.getAll().first()
         val active = all.filter { !it.isDone && it.dueDate != null && it.dueDate!! <= todayStart }
         val overdueCount = active.count { it.dueDate!! < todayStart }
         val todayCount = active.count { it.dueDate!! == todayStart }
         val tasks = active.sortedBy { it.dueDate }.take(6)
+        val subtasksByTask = db.subtaskDao().getAll().first().groupBy { it.taskId }
         val palette = widgetPalette(context)
 
         provideContent {
@@ -95,6 +97,7 @@ class TodoWidget : GlanceAppWidget() {
                 tasks = tasks,
                 overdueCount = overdueCount,
                 todayCount = todayCount,
+                subtasksByTask = subtasksByTask,
                 palette = palette
             )
         }
@@ -106,6 +109,7 @@ private fun WidgetContent(
     tasks: List<Task>,
     overdueCount: Int,
     todayCount: Int,
+    subtasksByTask: Map<Int, List<com.example.todooffline.data.Subtask>>,
     palette: WidgetPalette
 ) {
     Column(
@@ -133,6 +137,12 @@ private fun WidgetContent(
         )
         tasks.forEach { task ->
             val isOverdue = task.dueDate != null && task.dueDate!! < localDayStart()
+            val subs = subtasksByTask[task.id].orEmpty()
+            val subLabel = if (subs.isNotEmpty()) {
+                " (${subs.count { it.isDone }}/${subs.size})"
+            } else {
+                ""
+            }
             Row(
                 modifier = GlanceModifier
                     .fillMaxWidth()
@@ -151,7 +161,7 @@ private fun WidgetContent(
                     )
                 )
                 Text(
-                    text = task.title,
+                    text = task.title + subLabel,
                     style = TextStyle(
                         color = if (isOverdue) palette.overdue else palette.text,
                         fontSize = 13.sp
