@@ -93,9 +93,13 @@ import kotlinx.coroutines.delay
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
+
+    private val sharedPayload = mutableStateOf<Pair<String, String>?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        captureShareIntent(intent)
         setContent {
             val prefs = remember { getSharedPreferences("settings", MODE_PRIVATE) }
             var themeMode by remember {
@@ -123,9 +127,29 @@ class MainActivity : ComponentActivity() {
                         onThemeModeChange = { mode ->
                             themeMode = mode
                             prefs.edit().putString("theme_mode", mode).apply()
-                        }
+                        },
+                        sharedTitle = sharedPayload.value?.first,
+                        sharedNotes = sharedPayload.value?.second,
+                        onSharedConsumed = { sharedPayload.value = null }
                     )
                 }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        captureShareIntent(intent)
+    }
+
+    private fun captureShareIntent(intent: Intent?) {
+        if (intent?.action == Intent.ACTION_SEND && intent.type?.startsWith("text/") == true) {
+            val text = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty()
+            if (text.isNotEmpty()) {
+                val lines = text.lines()
+                val title = lines.first().trim().take(120)
+                val notes = lines.drop(1).joinToString("\n").trim()
+                sharedPayload.value = title to notes
             }
         }
     }
@@ -144,7 +168,10 @@ private enum class SortMode(val label: String) {
 fun AppRoot(
     viewModel: TaskViewModel = viewModel(),
     themeMode: String = "system",
-    onThemeModeChange: (String) -> Unit = {}
+    onThemeModeChange: (String) -> Unit = {},
+    sharedTitle: String? = null,
+    sharedNotes: String? = null,
+    onSharedConsumed: () -> Unit = {}
 ) {
     val tasks by viewModel.tasks.collectAsState()
     val streak by viewModel.streak.collectAsState()
@@ -483,6 +510,25 @@ fun AppRoot(
                 showAddDialog = false
             },
             onDismiss = { showAddDialog = false }
+        )
+    }
+
+    if (sharedTitle != null) {
+        TaskDialog(
+            title = "Tambah dari Bagikan",
+            initialTitle = sharedTitle,
+            initialDifficulty = Difficulty.MEDIUM,
+            initialDueDate = null,
+            initialReminderTime = null,
+            initialRecurrence = com.example.todooffline.data.Recurrence.NONE,
+            initialNotes = sharedNotes ?: "",
+            onConfirm = { title, difficulty, dueDate, reminder, recurrence, notes ->
+                if (title.isNotBlank()) {
+                    viewModel.addTask(title, difficulty, dueDate, reminder, recurrence, notes)
+                }
+                onSharedConsumed()
+            },
+            onDismiss = { onSharedConsumed() }
         )
     }
 

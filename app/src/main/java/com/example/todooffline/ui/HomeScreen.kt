@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -48,6 +49,13 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+private enum class TaskFilter(val label: String) {
+    ALL("Semua"),
+    TODAY("Hari Ini"),
+    OVERDUE("Terlambat"),
+    NO_DATE("Tanpa Tanggal")
+}
+
 @Composable
 fun HomeScreen(
     tasks: List<Task>,
@@ -58,6 +66,8 @@ fun HomeScreen(
     onDelete: (Task) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var filter by remember { mutableStateOf(TaskFilter.ALL) }
+
     val active = tasks.filter { !it.isDone }
 
     val overdue = active.filter {
@@ -89,6 +99,23 @@ fun HomeScreen(
         modifier = modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
+        item(key = "filters") {
+            androidx.compose.foundation.layout.Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                TaskFilter.entries.forEach { f ->
+                    FilterChip(
+                        selected = filter == f,
+                        onClick = { filter = f },
+                        label = { Text(f.label) }
+                    )
+                }
+            }
+        }
+
         if (todayTasks.isNotEmpty() || overdue.isNotEmpty() || total > 0) {
             item(key = "today_card") {
                 GlassCard(
@@ -145,74 +172,97 @@ fun HomeScreen(
             }
         }
 
-        if (overdue.isNotEmpty()) {
-            item(key = "overdue_header") {
-                SectionHeader("Terlambat", overdue.size, StatusError)
-            }
-            items(overdue, key = { "od_${it.id}" }) { task ->
-                TaskRowAnimated(
-                    task = task,
-                    appeared = appeared,
-                    isOverdue = true,
-                    onToggle = onToggle,
-                    onEdit = onEdit,
-                    onDelete = onDelete,
-                    modifier = Modifier.animateItem()
-                )
-            }
-        }
-
-        if (todayTasks.isNotEmpty()) {
-            items(todayTasks, key = { "today_${it.id}" }) { task ->
-                TaskRowAnimated(
-                    task = task,
-                    appeared = appeared,
-                    onToggle = onToggle,
-                    onEdit = onEdit,
-                    onDelete = onDelete,
-                    modifier = Modifier.animateItem()
-                )
+        if (filter == TaskFilter.ALL || filter == TaskFilter.OVERDUE) {
+            if (overdue.isNotEmpty()) {
+                item(key = "overdue_header") {
+                    SectionHeader("Terlambat", overdue.size, StatusError)
+                }
+                items(overdue, key = { "od_${it.id}" }) { task ->
+                    TaskRowAnimated(
+                        task = task,
+                        appeared = appeared,
+                        isOverdue = true,
+                        onToggle = onToggle,
+                        onEdit = onEdit,
+                        onDelete = onDelete,
+                        modifier = Modifier.animateItem()
+                    )
+                }
             }
         }
 
-        if (upcoming.isNotEmpty()) {
-            item(key = "upcoming_header") {
-                SectionHeader("Mendatang", upcoming.size, MaterialTheme.colorScheme.primary)
-            }
-            items(upcoming, key = { "up_${it.id}" }) { task ->
-                TaskRowAnimated(
-                    task = task,
-                    appeared = appeared,
-                    onToggle = onToggle,
-                    onEdit = onEdit,
-                    onDelete = onDelete,
-                    modifier = Modifier.animateItem()
-                )
-            }
-        }
-
-        if (noDate.isNotEmpty()) {
-            item(key = "nodate_header") {
-                SectionHeader(
-                    "Tanpa Tanggal",
-                    noDate.size,
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            items(noDate, key = { "nod_${it.id}" }) { task ->
-                TaskRowAnimated(
-                    task = task,
-                    appeared = appeared,
-                    onToggle = onToggle,
-                    onEdit = onEdit,
-                    onDelete = onDelete,
-                    modifier = Modifier.animateItem()
-                )
+        if (filter == TaskFilter.ALL || filter == TaskFilter.TODAY) {
+            if (todayTasks.isNotEmpty()) {
+                if (filter == TaskFilter.TODAY) {
+                    item(key = "today_header") {
+                        SectionHeader(
+                            "Hari Ini",
+                            todayTasks.size,
+                            MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+                items(todayTasks, key = { "today_${it.id}" }) { task ->
+                    TaskRowAnimated(
+                        task = task,
+                        appeared = appeared,
+                        onToggle = onToggle,
+                        onEdit = onEdit,
+                        onDelete = onDelete,
+                        modifier = Modifier.animateItem()
+                    )
+                }
             }
         }
 
-        if (active.isEmpty()) {
-            item {
+        if (filter == TaskFilter.ALL) {
+            if (upcoming.isNotEmpty()) {
+                item(key = "upcoming_header") {
+                    SectionHeader("Mendatang", upcoming.size, MaterialTheme.colorScheme.primary)
+                }
+                items(upcoming, key = { "up_${it.id}" }) { task ->
+                    TaskRowAnimated(
+                        task = task,
+                        appeared = appeared,
+                        onToggle = onToggle,
+                        onEdit = onEdit,
+                        onDelete = onDelete,
+                        modifier = Modifier.animateItem()
+                    )
+                }
+            }
+        }
+
+        if (filter == TaskFilter.ALL || filter == TaskFilter.NO_DATE) {
+            if (noDate.isNotEmpty()) {
+                item(key = "nodate_header") {
+                    SectionHeader(
+                        "Tanpa Tanggal",
+                        noDate.size,
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                items(noDate, key = { "nod_${it.id}" }) { task ->
+                    TaskRowAnimated(
+                        task = task,
+                        appeared = appeared,
+                        onToggle = onToggle,
+                        onEdit = onEdit,
+                        onDelete = onDelete,
+                        modifier = Modifier.animateItem()
+                    )
+                }
+            }
+        }
+
+        val visibleEmpty = when (filter) {
+            TaskFilter.ALL -> active.isEmpty()
+            TaskFilter.TODAY -> todayTasks.isEmpty()
+            TaskFilter.OVERDUE -> overdue.isEmpty()
+            TaskFilter.NO_DATE -> noDate.isEmpty()
+        }
+        if (visibleEmpty) {
+            item(key = "empty") {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -220,13 +270,22 @@ fun HomeScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = "Belum ada tugas aktif",
+                        text = when (filter) {
+                            TaskFilter.ALL -> "Belum ada tugas aktif"
+                            TaskFilter.TODAY -> "Tidak ada tugas hari ini"
+                            TaskFilter.OVERDUE -> "Tidak ada tugas terlambat"
+                            TaskFilter.NO_DATE -> "Semua tugas punya tanggal"
+                        },
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "Tekan tombol + untuk menambah tugas. Tugas yang dicentang pindah ke Arsip.",
+                        text = if (filter == TaskFilter.ALL) {
+                            "Tekan tombol + untuk menambah tugas. Tugas yang dicentang pindah ke Arsip."
+                        } else {
+                            "Ganti filter atau tekan tombol + untuk menambah tugas."
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

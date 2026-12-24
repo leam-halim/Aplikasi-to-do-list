@@ -10,6 +10,8 @@ import com.example.todooffline.data.Task
 import com.example.todooffline.data.TaskDatabase
 import com.example.todooffline.notification.ReminderScheduler
 import com.example.todooffline.ui.localDayStart
+import com.example.todooffline.widget.TodoWidget
+import androidx.glance.appwidget.updateAll
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -45,6 +47,15 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
     private val _streak = MutableStateFlow(prefs.getInt("currentStreak", 0))
     val streak = _streak.asStateFlow()
 
+    private fun refreshWidgets() {
+        viewModelScope.launch {
+            try {
+                TodoWidget().updateAll(getApplication())
+            } catch (_: Exception) {
+            }
+        }
+    }
+
     fun addTask(
         title: String,
         difficulty: Difficulty,
@@ -73,6 +84,7 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 _events.emit(AppEvent("Tugas disimpan"))
             }
+            refreshWidgets()
         }
     }
 
@@ -87,6 +99,7 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 _events.emit(AppEvent("Tugas diperbarui"))
             }
+            refreshWidgets()
         }
     }
 
@@ -95,6 +108,7 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
             scheduler.cancel(task.id)
             dao.delete(task)
             _events.emit(AppEvent("Tugas dihapus", undoTask = task))
+            refreshWidgets()
         }
     }
 
@@ -107,6 +121,7 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
                     scheduler.schedule(task.id, task.title, time)
                 }
                 _events.emit(AppEvent("Tugas dipulihkan"))
+                refreshWidgets()
             } catch (e: Exception) {
                 _events.emit(AppEvent("Tidak bisa memulihkan tugas"))
             }
@@ -148,6 +163,7 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 _events.emit(AppEvent("Tugas dibuka kembali"))
             }
+            refreshWidgets()
         }
     }
 
@@ -231,6 +247,7 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val count = dao.deleteAllDone()
             _events.emit(AppEvent("Arsip dikosongkan ($count tugas)"))
+            refreshWidgets()
         }
     }
 
@@ -278,6 +295,7 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
                 val count = applyImportJson(json)
                 onAppOpen()
                 _events.emit(AppEvent("Berhasil impor $count tugas"))
+                refreshWidgets()
             } catch (e: Exception) {
                 _events.emit(AppEvent("Gagal mengimpor file — format tidak dikenali"))
             }

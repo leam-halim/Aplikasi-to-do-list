@@ -43,11 +43,23 @@ class ReminderReceiver : BroadcastReceiver() {
             return
         }
 
+        if (intent.action == ACTION_SNOOZE) {
+            val title = intent.getStringExtra("TASK_TITLE") ?: "Tugas"
+            val snoozeAt = System.currentTimeMillis() + SNOOZE_DELAY_MS
+            ReminderScheduler(context).schedule(taskId, title, snoozeAt)
+            val manager =
+                context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.cancel(taskId)
+            return
+        }
+
         val title = intent.getStringExtra("TASK_TITLE") ?: "Tugas"
         NotificationHelper.showNotification(context, taskId, title)
     }
 
     companion object {
         const val ACTION_COMPLETE = "com.example.todooffline.ACTION_COMPLETE"
+        const val ACTION_SNOOZE = "com.example.todooffline.ACTION_SNOOZE"
+        const val SNOOZE_DELAY_MS = 15 * 60 * 1000L
     }
 }

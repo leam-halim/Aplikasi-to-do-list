@@ -50,6 +50,17 @@ object NotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val snoozeIntent = PendingIntent.getBroadcast(
+            context,
+            id + 500_000,
+            Intent(context, ReminderReceiver::class.java).apply {
+                action = ReminderReceiver.ACTION_SNOOZE
+                putExtra("TASK_ID", id)
+                putExtra("TASK_TITLE", title)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(com.example.todooffline.R.drawable.ic_notification)
             .setContentTitle("Pengingat Tugas")
@@ -60,6 +71,11 @@ object NotificationHelper {
                 com.example.todooffline.R.drawable.ic_notification,
                 "Tandai selesai",
                 completeIntent
+            )
+            .addAction(
+                com.example.todooffline.R.drawable.ic_notification,
+                "Tunda 15 mnt",
+                snoozeIntent
             )
             .setAutoCancel(true)
             .build()
