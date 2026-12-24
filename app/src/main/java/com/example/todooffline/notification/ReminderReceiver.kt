@@ -47,7 +47,10 @@ class ReminderReceiver : BroadcastReceiver() {
 
             ACTION_SNOOZE -> {
                 val title = intent.getStringExtra("TASK_TITLE") ?: "Tugas"
-                val snoozeAt = System.currentTimeMillis() + SNOOZE_DELAY_MS
+                val snoozeAt = intent.getLongExtra(
+                    "SNOOZE_AT",
+                    System.currentTimeMillis() + SNOOZE_DELAY_MS
+                )
                 ReminderScheduler(context).schedule(taskId, title, snoozeAt)
                 val manager =
                     context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

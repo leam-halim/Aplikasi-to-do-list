@@ -8,6 +8,7 @@ import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import com.example.todooffline.MainActivity
+import java.util.Calendar
 
 object NotificationHelper {
 
@@ -50,15 +51,11 @@ object NotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val snoozeIntent = PendingIntent.getBroadcast(
-            context,
-            id + 500_000,
-            Intent(context, ReminderReceiver::class.java).apply {
-                action = ReminderReceiver.ACTION_SNOOZE
-                putExtra("TASK_ID", id)
-                putExtra("TASK_TITLE", title)
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        val snooze15 = snoozeIntent(context, id, 500_000, 15 * 60 * 1000L, title)
+        val snooze60 = snoozeIntent(context, id, 500_001, 60 * 60 * 1000L, title)
+        val snoozeTomorrow = snoozeIntent(
+            context, id, 500_002,
+            millisUntilTomorrowMorning(), title
         )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
@@ -66,6 +63,7 @@ object NotificationHelper {
             .setContentTitle("Pengingat Tugas")
             .setContentText(title)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setContentIntent(pendingIntent)
             .addAction(
                 com.example.todooffline.R.drawable.ic_notification,
@@ -75,12 +73,53 @@ object NotificationHelper {
             .addAction(
                 com.example.todooffline.R.drawable.ic_notification,
                 "Tunda 15 mnt",
-                snoozeIntent
+                snooze15
+            )
+            .addAction(
+                com.example.todooffline.R.drawable.ic_notification,
+                "Tunda 1 jam",
+                snooze60
+            )
+            .addAction(
+                com.example.todooffline.R.drawable.ic_notification,
+                "Besok pagi",
+                snoozeTomorrow
             )
             .setAutoCancel(true)
             .build()
 
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.notify(id, notification)
+    }
+
+    private fun snoozeIntent(
+        context: Context,
+        taskId: Int,
+        requestCode: Int,
+        delayMs: Long,
+        title: String
+    ): PendingIntent {
+        return PendingIntent.getBroadcast(
+            context,
+            requestCode,
+            Intent(context, ReminderReceiver::class.java).apply {
+                action = ReminderReceiver.ACTION_SNOOZE
+                putExtra("TASK_ID", taskId)
+                putExtra("TASK_TITLE", title)
+                putExtra("SNOOZE_AT", System.currentTimeMillis() + delayMs)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private fun millisUntilTomorrowMorning(hour: Int = 9, minute: Int = 0): Long {
+        val target = Calendar.getInstance().apply {
+            add(Calendar.DAY_OF_YEAR, 1)
+            set(Calendar.HOUR_OF_DAY, hour)
+            set(Calendar.MINUTE, minute)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        return target - System.currentTimeMillis()
     }
 }
