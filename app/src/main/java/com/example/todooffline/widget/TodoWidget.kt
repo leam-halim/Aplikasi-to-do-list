@@ -9,6 +9,7 @@ import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
+import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.CheckBox
 import androidx.glance.appwidget.GlanceAppWidget
@@ -29,6 +30,7 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
+import com.example.todooffline.MainActivity
 import com.example.todooffline.data.Task
 import com.example.todooffline.data.TaskDatabase
 import com.example.todooffline.ui.localDayStart
@@ -36,42 +38,101 @@ import kotlinx.coroutines.flow.first
 
 val taskIdParam = ActionParameters.Key<Int>("task_id")
 
+private data class WidgetPalette(
+    val bg: ColorProvider,
+    val header: ColorProvider,
+    val text: ColorProvider,
+    val overdue: ColorProvider,
+    val muted: ColorProvider
+)
+
+private fun widgetPalette(context: Context): WidgetPalette {
+    val mode = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+        .getString("theme_mode", "system") ?: "system"
+    val nightMask = android.content.res.Configuration.UI_MODE_NIGHT_MASK
+    val systemDark =
+        (context.resources.configuration.uiMode and nightMask) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+    val darkTheme = when (mode) {
+        "light" -> false
+        "dark" -> true
+        else -> systemDark
+    }
+
+    return if (darkTheme) {
+        WidgetPalette(
+            bg = ColorProvider(Color(0xFF0B2B26)),
+            header = ColorProvider(Color(0xFF8EB69B)),
+            text = ColorProvider(Color(0xFFDAF1DE)),
+            overdue = ColorProvider(Color(0xFFFF8A80)),
+            muted = ColorProvider(Color(0xFF8EB69B))
+        )
+    } else {
+        WidgetPalette(
+            bg = ColorProvider(Color(0xFFDAF1DE)),
+            header = ColorProvider(Color(0xFF163832)),
+            text = ColorProvider(Color(0xFF0B2B26)),
+            overdue = ColorProvider(Color(0xFFD9605A)),
+            muted = ColorProvider(Color(0xFF5A6B63))
+        )
+    }
+}
+
 class TodoWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val dao = TaskDatabase.getInstance(context).taskDao()
         val todayStart = localDayStart()
-        val tasks = dao.getAll()
-            .first()
-            .filter { !it.isDone && it.dueDate != null && it.dueDate!! <= todayStart }
-            .sortedBy { it.dueDate }
-            .take(6)
+        val all = dao.getAll().first()
+        val active = all.filter { !it.isDone && it.dueDate != null && it.dueDate!! <= todayStart }
+        val overdueCount = active.count { it.dueDate!! < todayStart }
+        val todayCount = active.count { it.dueDate!! == todayStart }
+        val tasks = active.sortedBy { it.dueDate }.take(6)
+        val palette = widgetPalette(context)
 
         provideContent {
-            WidgetContent(tasks)
+            WidgetContent(
+                tasks = tasks,
+                overdueCount = overdueCount,
+                todayCount = todayCount,
+                palette = palette
+            )
         }
     }
 }
 
 @Composable
-private fun WidgetContent(tasks: List<Task>) {
+private fun WidgetContent(
+    tasks: List<Task>,
+    overdueCount: Int,
+    todayCount: Int,
+    palette: WidgetPalette
+) {
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
-            .background(Color(0xFF0B2B26))
+            .background(palette.bg)
             .cornerRadius(20.dp)
             .padding(14.dp)
     ) {
+        val headerText = when {
+            tasks.isEmpty() -> "Tidak ada tugas hari ini"
+            overdueCount > 0 && todayCount > 0 ->
+                "Terlambat ($overdueCount) · Hari Ini ($todayCount)"
+            overdueCount > 0 -> "Terlambat ($overdueCount)"
+            else -> "Hari Ini ($todayCount)"
+        }
         Text(
-            text = if (tasks.isEmpty()) "Tidak ada tugas hari ini"
-            else "Hari Ini (${tasks.size})",
+            text = headerText,
             style = TextStyle(
-                color = ColorProvider(Color(0xFF8EB69B)),
+                color = palette.header,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold
-            )
+            ),
+            modifier = GlanceModifier.clickable(actionStartActivity<MainActivity>())
         )
         tasks.forEach { task ->
+            val isOverdue = task.dueDate != null && task.dueDate!! < localDayStart()
             Row(
                 modifier = GlanceModifier
                     .fillMaxWidth()
@@ -92,12 +153,22 @@ private fun WidgetContent(tasks: List<Task>) {
                 Text(
                     text = task.title,
                     style = TextStyle(
-                        color = ColorProvider(Color(0xFFDAF1DE)),
+                        color = if (isOverdue) palette.overdue else palette.text,
                         fontSize = 13.sp
                     ),
                     modifier = GlanceModifier.padding(start = 6.dp)
                 )
             }
+        }
+        if (tasks.isEmpty()) {
+            Text(
+                text = "Centang tugas di aplikasi untuk mulai",
+                style = TextStyle(
+                    color = palette.muted,
+                    fontSize = 12.sp
+                ),
+                modifier = GlanceModifier.padding(top = 6.dp)
+            )
         }
     }
 }

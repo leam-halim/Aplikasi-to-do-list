@@ -90,6 +90,8 @@ import com.example.todooffline.ui.theme.GreenDeep
 import com.example.todooffline.ui.theme.GlassWhite
 import com.example.todooffline.ui.theme.TodoOfflineTheme
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.glance.appwidget.updateAll
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
@@ -129,6 +131,13 @@ class MainActivity : ComponentActivity() {
                         onThemeModeChange = { mode ->
                             themeMode = mode
                             prefs.edit().putString("theme_mode", mode).apply()
+                            kotlinx.coroutines.MainScope().launch {
+                                try {
+                                    com.example.todooffline.widget.TodoWidget()
+                                        .updateAll(this@MainActivity)
+                                } catch (_: Exception) {
+                                }
+                            }
                         },
                         sharedTitle = sharedPayload.value?.first,
                         sharedNotes = sharedPayload.value?.second,
