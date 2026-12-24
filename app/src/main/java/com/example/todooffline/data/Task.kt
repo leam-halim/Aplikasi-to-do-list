@@ -1,0 +1,28 @@
+package com.example.todooffline.data
+
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+
+enum class Difficulty(val label: String) {
+    LOW("Rendah"),
+    MEDIUM("Sedang"),
+    HIGH("Sulit")
+}
+
+enum class Recurrence(val label: String) {
+    NONE("Tidak"),
+    DAILY("Harian"),
+    WEEKLY("Mingguan")
+}
+
+@Entity(tableName = "tasks")
+data class Task(
+    @PrimaryKey(autoGenerate = true)
+    val id: Int = 0,
+    val title: String,
+    val difficulty: Difficulty = Difficulty.MEDIUM,
+    val dueDate: Long? = null,
+    val reminderTime: Long? = null,
+    val isDone: Boolean = false,
+    val recurrence: Recurrence = Recurrence.NONE
+)
