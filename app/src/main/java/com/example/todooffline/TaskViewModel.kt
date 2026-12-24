@@ -115,10 +115,15 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
     fun restoreTask(task: Task) {
         viewModelScope.launch {
             try {
-                dao.insert(task)
+                val restoredId = try {
+                    dao.insert(task)
+                    task.id
+                } catch (e: Exception) {
+                    dao.insert(task.copy(id = 0)).toInt()
+                }
                 val time = task.reminderTime
                 if (time != null && time > System.currentTimeMillis() && !task.isDone) {
-                    scheduler.schedule(task.id, task.title, time)
+                    scheduler.schedule(restoredId, task.title, time)
                 }
                 _events.emit(AppEvent("Tugas dipulihkan"))
                 refreshWidgets()
@@ -319,6 +324,7 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun applyImportJson(json: String): Int {
         val root = JSONObject(json)
         val arr = root.getJSONArray("tasks")
+        dao.getAllOnce().forEach { scheduler.cancel(it.id) }
         dao.deleteAll()
         var count = 0
         for (i in 0 until arr.length()) {

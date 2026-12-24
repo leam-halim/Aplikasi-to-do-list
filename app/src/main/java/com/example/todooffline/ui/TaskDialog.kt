@@ -257,7 +257,6 @@ fun TaskDialog(
                         val selected = datePickerState.selectedDateMillis
                         if (selected != null) {
                             dueDate = utcMidnightToLocalDayStart(selected)
-                            timeConfirmed = false
                             error = null
                             showTimePicker = true
                         }

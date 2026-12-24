@@ -117,6 +117,9 @@ class ToggleTaskAction : ActionCallback {
                 completedAt = System.currentTimeMillis()
             )
         )
+        com.example.todooffline.notification.ReminderScheduler(context).cancel(taskId)
+        val prefs = context.getSharedPreferences("streak", Context.MODE_PRIVATE)
+        com.example.todooffline.StreakTracker.onTaskCompleted(dao, prefs)
         TodoWidget().updateAll(context)
     }
 }

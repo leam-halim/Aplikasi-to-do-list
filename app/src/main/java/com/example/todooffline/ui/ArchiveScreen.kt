@@ -52,12 +52,14 @@ fun ArchiveScreen(
     val archived = tasks.filter { it.isDone }
     val grouped = remember(archived) {
         archived
-            .groupBy { it.dueDate }
+            .groupBy { task ->
+                task.completedAt?.let { localDayStart(it) } ?: task.dueDate
+            }
             .toList()
             .sortedWith(
                 compareBy(
                     { if (it.first == null) 1 else 0 },
-                    { it.first ?: 0L }
+                    { -(it.first ?: 0L) }
                 )
             )
     }
