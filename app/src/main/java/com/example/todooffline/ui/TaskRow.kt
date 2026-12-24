@@ -141,6 +141,7 @@ private fun TaskRowContent(
         animationSpec = tween(durationMillis = 250),
         label = "checkedScale"
     )
+    val view = androidx.compose.ui.platform.LocalView.current
 
     GlassCard(
         modifier = Modifier
@@ -160,7 +161,15 @@ private fun TaskRowContent(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Checkbox(checked = task.isDone, onCheckedChange = { onToggle() })
+            Checkbox(
+                checked = task.isDone,
+                onCheckedChange = {
+                    view.performHapticFeedback(
+                        android.view.HapticFeedbackConstants.CONFIRM
+                    )
+                    onToggle()
+                }
+            )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = task.title,

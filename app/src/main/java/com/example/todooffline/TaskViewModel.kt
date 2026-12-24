@@ -276,6 +276,13 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
                 root.put("tasks", arr)
+                root.put(
+                    "streak",
+                    JSONObject().apply {
+                        put("current", prefs.getInt("currentStreak", 0))
+                        put("lastCompletedDay", prefs.getLong("lastCompletedDay", 0L))
+                    }
+                )
                 getApplication<Application>().contentResolver.openOutputStream(uri)?.use { out ->
                     out.write(root.toString().toByteArray(Charsets.UTF_8))
                 } ?: throw IllegalStateException("Tidak bisa menulis file")
@@ -293,6 +300,13 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
                     .openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
                     ?: throw IllegalStateException("Tidak bisa membaca file")
                 val count = applyImportJson(json)
+                rootStreak(json)?.let { streakObj ->
+                    prefs.edit()
+                        .putInt("currentStreak", streakObj.first)
+                        .putLong("lastCompletedDay", streakObj.second)
+                        .apply()
+                    _streak.value = streakObj.first
+                }
                 onAppOpen()
                 _events.emit(AppEvent("Berhasil impor $count tugas"))
                 refreshWidgets()
@@ -332,6 +346,15 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
             count++
         }
         return count
+    }
+
+    private fun rootStreak(json: String): Pair<Int, Long>? {
+        return try {
+            val obj = JSONObject(json).getJSONObject("streak")
+            obj.getInt("current") to obj.getLong("lastCompletedDay")
+        } catch (e: Exception) {
+            null
+        }
     }
 
     private fun formatTime(millis: Long): String {

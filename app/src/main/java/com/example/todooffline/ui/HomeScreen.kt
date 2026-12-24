@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.outlined.EventNote
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -262,35 +263,43 @@ fun HomeScreen(
             TaskFilter.NO_DATE -> noDate.isEmpty()
         }
         if (visibleEmpty) {
-            item(key = "empty") {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 48.dp, start = 32.dp, end = 32.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = when (filter) {
-                            TaskFilter.ALL -> "Belum ada tugas aktif"
-                            TaskFilter.TODAY -> "Tidak ada tugas hari ini"
-                            TaskFilter.OVERDUE -> "Tidak ada tugas terlambat"
-                            TaskFilter.NO_DATE -> "Semua tugas punya tanggal"
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = if (filter == TaskFilter.ALL) {
-                            "Tekan tombol + untuk menambah tugas. Tugas yang dicentang pindah ke Arsip."
-                        } else {
-                            "Ganti filter atau tekan tombol + untuk menambah tugas."
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                item(key = "empty") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 56.dp, start = 32.dp, end = 32.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Icon(
+                            Icons.Outlined.EventNote,
+                            contentDescription = null,
+                            tint = GreenAccent.copy(alpha = 0.55f),
+                            modifier = Modifier.size(72.dp)
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Text(
+                            text = when (filter) {
+                                TaskFilter.ALL -> "Belum ada tugas aktif"
+                                TaskFilter.TODAY -> "Tidak ada tugas hari ini"
+                                TaskFilter.OVERDUE -> "Tidak ada tugas terlambat"
+                                TaskFilter.NO_DATE -> "Semua tugas punya tanggal"
+                            },
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = if (filter == TaskFilter.ALL) {
+                                "Tekan tombol + untuk menambah tugas. Tugas yang dicentang pindah ke Arsip."
+                            } else {
+                                "Ganti filter atau tekan tombol + untuk menambah tugas."
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                    }
                 }
-            }
         }
 
         item { Spacer(modifier = Modifier.height(80.dp)) }

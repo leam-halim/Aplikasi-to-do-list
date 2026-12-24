@@ -445,8 +445,17 @@ fun SettingsScreen(
                 )
                 Spacer(modifier = Modifier.width(12.dp))
                 Column {
+                    val versionName = remember(context) {
+                        try {
+                            context.packageManager
+                                .getPackageInfo(context.packageName, 0)
+                                .versionName ?: "1.0"
+                        } catch (e: Exception) {
+                            "1.0"
+                        }
+                    }
                     Text(
-                        text = "TodoOffline",
+                        text = "TodoOffline v$versionName",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
